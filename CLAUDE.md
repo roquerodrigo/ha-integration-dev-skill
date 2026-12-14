@@ -20,8 +20,11 @@ the body, drives activation.
 
 This repo has no `package.json` and no Python project. The workflows are
 `.github/workflows/auto-assign.yml` (issue/PR triage, delegated to
+`roquerodrigo/workflows`), `.github/workflows/commit-lint.yml` (fails a PR
+unless every commit is a Conventional Commit, delegated to
 `roquerodrigo/workflows`) and `.github/workflows/release.yml` (Release
-Autopilot) — there is no build/lint/test job. "Verifying" a change means:
+Autopilot) — there is no build/lint/test job for the content. "Verifying" a
+change means:
 
 1. Read the edited Markdown/JSON back and check it's internally consistent
    (cross-references between `SKILL.md` and `references/*.md` still resolve,
