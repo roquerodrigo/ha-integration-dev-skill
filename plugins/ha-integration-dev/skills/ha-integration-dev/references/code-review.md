@@ -45,6 +45,23 @@ when flagging a violation. Hard rules first, judgment-calls later.
   payload / data TypedDict is consumed by an entity, attribute, or diagnostic.
   Flag a field that is computed and typed but never surfaced.
 
+## Authentication and sessions
+
+See "Authentication and sessions" in [architecture.md](./architecture.md).
+
+- The runtime doesn't log in with the password on every start or on every
+  token expiry when the upstream offers OAuth2, an API key or a refresh
+  token. Flag a client that keeps only the password and a session held in
+  memory.
+- A rotating refresh token is persisted on every rotation, in a private
+  `Store` (or in `entry.data` only when nothing reloads the entry on data
+  changes). The store is removed in `async_remove_entry`.
+- Renewal is driven by the token's expiry, under a lock, not by the polling
+  interval.
+- Reauth is reachable only from a real credentials rejection. Flag a 401 from
+  a token exchange, or a second 401 with a fresh token, mapped to the
+  authentication error.
+
 ## Config flow (`config_flow.py`)
 
 - Steps wired where applicable: `async_step_user`, `async_step_reauth` →

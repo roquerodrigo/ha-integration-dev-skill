@@ -189,6 +189,98 @@ All integrations share a four-step pattern with one `_validate` helper and one
 `unique_id` is set from a stable identifier (e.g. slugified username,
 device_id). Aborts on duplicate.
 
+## Authentication and sessions
+
+Avoid using the user's e-mail and password at runtime whenever the upstream
+offers something better. Every password login is another chance to hit a
+captcha, a WAF challenge or a lockout, and an upstream that tightens its login
+breaks the integration on the next restart. In order of preference:
+
+1. **Official OAuth2.** Use Home Assistant's framework
+   (`application_credentials` + `config_entry_oauth2_flow`): the flow stores
+   the token in `entry.data["token"]` and `OAuth2Session` refreshes it. See
+   the OAuth2 page in [upstream-docs.md](./upstream-docs.md).
+2. **A long-lived API key or token** the user can generate in the vendor's
+   app or portal.
+3. **A refresh token obtained from a login.** The password (or a one-time
+   browser login, when the login page has a captcha) is used once to get a
+   refresh token. From then on the session is renewed with the refresh token
+   only.
+4. **The password at runtime**, only as the fallback for when the refresh
+   token stops working.
+
+### Persist the session
+
+A refresh token held only in memory is lost on every restart, which sends
+the integration back to the password. Persist the session tokens:
+
+- **Rotation.** Most refresh tokens rotate: every use returns a new one and
+  invalidates the old one. Persist the new token the moment it arrives,
+  before any further step of the renewal. If a later step fails after the old
+  token was spent, the saved token is the only one that still works.
+- **Where.** A private `Store`:
+  `Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}.tokens", private=True)`
+  (file mode `0600`), loaded in `async_setup_entry` before the client is built
+  and removed in `async_remove_entry`. Don't write rotating tokens to
+  `entry.data` while the blueprint's
+  `entry.add_update_listener(async_reload_entry)` is registered: any data
+  update fires it, and the entry reloads on every rotation. To keep tokens in
+  `entry.data` (the OAuth2 framework does), make the options flow an
+  `OptionsFlowWithReload` and drop the update listener, so only options
+  changes reload.
+- **What.** Everything needed to resume without the identity provider: the
+  refresh token, the access token with its absolute expiry, and any identity
+  read from the ID token (account id, `sub`) that later calls need.
+- **Keep the API client HA-agnostic.** The client takes the saved tokens and
+  an async `on_tokens_changed(tokens)` callback in its constructor, and calls
+  it on every change. `async_setup_entry` wires the callback to
+  `store.async_save`. The client never imports `Store`.
+
+### Renew from the token, not from the poll
+
+- Decide when to renew from the token's own expiry (`exp` in a JWT,
+  `expires_in` in the response) with a small margin, not from the polling
+  interval. Then a shorter polling interval doesn't reduce renewals, and a
+  longer one doesn't break them. Don't pick `update_interval` around a token
+  lifetime.
+- Measure token lifetimes against the real service before documenting them.
+  A user's spec or memory may be wrong. The token that authorizes the data
+  calls often lives longer than the ID token it was minted from.
+- Guard renewal with an `asyncio.Lock`, so concurrent coordinator calls
+  renew once.
+
+### Map failures so reauth means "credentials"
+
+- A 401 from a data call: renew the session and retry the call once. If the
+  freshly issued token is rejected again, that's an upstream problem: raise
+  the plain `ApiClientError`, not the authentication error.
+- A rejected refresh token (often a 400 `invalid_grant`, indistinguishable
+  from other errors): drop it and fall back to the password if the entry
+  keeps one. Otherwise raise the authentication error.
+- Only a real credentials rejection from the identity provider raises
+  `<Domain>ApiClientAuthenticationError`. That error becomes
+  `ConfigEntryAuthFailed` and opens reauth. Failures while exchanging tokens
+  (a 401 from the token endpoint) are not the user's password.
+- Keep the password in `entry.data` as the reserve only when there is no
+  other way back from a broken refresh chain. If the login needs a browser
+  (captcha), store only the refresh token; reauth runs the browser login
+  again.
+
+### Session tests and live validation
+
+- Tests: a valid saved session makes no auth calls; an expired one renews
+  with the refresh token and without the password; the rotated refresh token
+  is saved before the next step (make that step fail and assert what was
+  saved); a rejected refresh token falls back or raises; concurrent calls
+  renew once; the token store round-trips and ignores an unreadable file.
+- Live: restart Home Assistant twice. The first start may use the password;
+  the second must resume the saved session, with no login in the debug log.
+  Then mark the saved access token as expired in the store file and restart
+  again: the session must renew through the refresh token and rewrite the
+  file.
+- Never log a token, and keep tokens out of the coordinator payload and
+  diagnostics.
+
 ## Options flow
 
 One class per file (`options_flow.py`). Changes trigger
