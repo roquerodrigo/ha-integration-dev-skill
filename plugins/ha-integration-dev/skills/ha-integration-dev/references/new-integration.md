@@ -45,10 +45,14 @@ reset — the global rename in Step 3 will not fix them:
   match what you actually build — the Step 3 rename only swaps identifiers, it
   does not touch prose describing behaviour you removed.
 - **Unused blueprint subsystems** — the blueprint ships `repairs.py`, reauth
-  steps, and a redaction-driven `diagnostics.py` as samples. Delete the ones
-  your integration doesn't use **and their tests** (e.g. drop `repairs.py` +
-  `test_repairs.py` if you register no issues). Dead sample code inflates the
-  surface, drifts from the docs, and muddies the coverage report.
+  steps, a redaction-driven `diagnostics.py`, a sample API client with its
+  `<Domain>Post` type and a sample sensor. Delete the ones your integration
+  doesn't use, **with their tests, translation keys, icons and the doc
+  examples that name them** (e.g. drop `repairs.py` + `test_repairs.py` + the
+  `issues.deprecated_api` strings + the `CODE_STYLE.md` pointer if you
+  register no issues). Dead sample code inflates the surface, drifts from the
+  docs, and muddies the coverage report. The full list is "Dead code and
+  template leftovers" in [code-review.md](./code-review.md).
 - **`brand/`** — **ask the user** for the icon and logo images (or a URL to
   download them from). Do not generate placeholder artwork or reuse the
   blueprint's assets. The two assets have different aspect ratios:
@@ -272,6 +276,10 @@ uv run ruff check .
 uv run mypy custom_components/<new_domain>
 uv run pytest
 ```
+
+Run the leftover sweep in "Dead code and template leftovers"
+([code-review.md](./code-review.md)): nothing copied from the blueprint may
+survive without a consumer, docs included.
 
 Then install it on a live Home Assistant instance with debug logging enabled
 for `custom_components.<new_domain>` from the very first run — see

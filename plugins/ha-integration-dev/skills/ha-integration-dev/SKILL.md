@@ -138,7 +138,10 @@ coverage gates, and CI/CD pipeline.
 Read `references/code-review.md` for the per-area checklist to use when
 reviewing a PR against a repo that follows these conventions, and
 `references/quality-scale.md` for Home Assistant's Bronze-to-Platinum quality
-rules — a review lens, and the scope when the user asks for a tier.
+rules — a review lens, and the scope when the user asks for a tier. Nothing
+ships without a consumer: blueprint samples and code left behind by a removed
+feature go with their tests, strings, icons and doc examples (see "Dead code
+and template leftovers" there).
 
 ## Creating a new integration
 

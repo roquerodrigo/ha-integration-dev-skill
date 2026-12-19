@@ -225,8 +225,9 @@ See "Authentication and sessions" in [architecture.md](./architecture.md).
   `diagnostics.py`. An **empty `TO_REDACT` is valid** when the entry holds no
   secrets (e.g. just a socket path) — don't demand redaction of non-secrets.
 - `repairs.py` and `test_repairs.py` exist only if the integration actually
-  registers issues. If it doesn't, both should have been deleted (blueprint
-  sample code) — flag a `repairs.py` that registers nothing.
+  registers issues. If it doesn't, both should have been deleted, with the
+  `issues.*` strings and any doc pointing at them (see "Dead code and template
+  leftovers" below). Flag a `repairs.py` that registers nothing.
 - New issues registered via the repairs flow have translated strings under
   `issues.<issue_id>`.
 
@@ -242,6 +243,70 @@ See "Authentication and sessions" in [architecture.md](./architecture.md).
 - No real network calls. The API client is mocked at class level at both
   the `__init__` and `config_flow` import sites.
 - Async methods mocked with `AsyncMock`.
+
+## Dead code and template leftovers
+
+Nothing ships without a consumer, whether it came from the blueprint or was
+left behind by a removed feature. Check this on every review and in the same
+PR that removes or replaces a feature: when a login flow, an endpoint or a
+platform is replaced, its types, constants, strings, tests and docs go in
+that PR too.
+
+What counts as a leftover:
+
+- **Code.** A module nothing imports; a class, TypedDict or dataclass nothing
+  references (and its re-export in `data/__init__.py`); a constant in
+  `const.py` used only by itself; an exception class never raised; a helper
+  only its own test calls.
+- **Blueprint samples.** The sample API client and its `<Domain>Post`
+  TypedDict (`data/post.py`, `API_BASE_URL` pointing at jsonplaceholder),
+  the sample `title` sensor, `repairs.py` with the `deprecated_api` issue,
+  reauth/reconfigure steps for a source that cannot authenticate, and, in an
+  integration repo, `sdk-template/` with `tests/test_sdk_template.py`.
+- **Strings and assets.** Translation keys no code path reaches, in every
+  locale: `issues.<id>` with no `async_create_issue`, `exceptions.<key>` with
+  no raise site, `config.error.<reason>` the flow never returns,
+  `entity.<platform>.<key>` with no matching `_attr_translation_key`.
+  `icons.json` keys without an entity, and the blueprint's brand
+  placeholders. Keep the `config.abort` keys Home Assistant's helpers use
+  implicitly (`already_configured`, `reauth_successful`,
+  `reconfigure_successful`, `unique_id_mismatch`) even though no literal
+  appears in the code.
+- **Tests and fixtures** for code that no longer exists, and fixtures no test
+  requests.
+- **Dependencies** in `pyproject.toml` or `manifest.json` `requirements` that
+  nothing imports any more.
+- **Docs.** `CODE_STYLE.md`, `CLAUDE.md`, `CONTRIBUTING.md` and `README.md`
+  examples that name identifiers the repo doesn't have: `<Domain>Post`,
+  `post.py`, `DataUpdateCoordinator[<Domain>Post]`, `<Domain>Switch` or
+  `<Domain>CancelButton` in a sensor-only integration, a "see the example
+  helper in `repairs.py`" pointer after `repairs.py` is gone. Replace them
+  with the repo's real names, or drop the sentence. A doc that points at a
+  missing file or class sends the next agent looking for it.
+
+A quick sweep (quote the `--include` globs: zsh expands them otherwise):
+
+```sh
+# blueprint sample identifiers anywhere in the repo
+grep -rnI -E 'integration_blueprint|IntegrationBlueprint|Post\b|post\.py|jsonplaceholder|API_BASE_URL|deprecated_api|sdk_template' \
+  --exclude-dir={.git,.venv,.pytest_cache,.mypy_cache,.ruff_cache} --exclude=uv.lock --exclude=CHANGELOG.md .
+
+# constants and data types with no consumer
+cd custom_components/<domain>
+for name in $(grep -oE '^[A-Z_]+ *[:=]' const.py | tr -d ' :='); do
+  grep -rlw "$name" --include='*.py' . | grep -qv '^./const.py$' || echo "unused constant: $name"
+done
+for file in data/*.py; do
+  for class in $(grep -oE '^class [A-Za-z]+' "$file" | cut -d' ' -f2); do
+    grep -rlw "$class" --include='*.py' . | grep -v "^./$file$" | grep -qv 'data/__init__.py' \
+      || echo "unused type: $class ($file)"
+  done
+done
+```
+
+Then check by hand what grep can't: every backticked identifier in the docs
+exists in the code, and every translation and icon key has the consumer
+listed above.
 
 ## Manifest & release metadata
 
