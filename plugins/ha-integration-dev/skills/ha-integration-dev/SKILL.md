@@ -8,8 +8,8 @@ description: >-
   entities, fix bugs, refactor,
   add tests, review code, scaffold a new integration from a blueprint, bump
   dependencies, or apply any code change in such a repo. Also use when the user
-  mentions HACS, config flow, coordinator, reauth, translations, or any Home
-  Assistant integration development concept. It also covers building
+  mentions HACS, config flow, coordinator, reauth, refresh tokens, translations,
+  or any Home Assistant integration development concept. It also covers building
   a Home Assistant **Lovelace custom card** — a zero-build frontend web component
   shipped as a HACS plugin/dashboard resource (the card `.js` lives at the repo
   root with a `hacs.json`, not in `custom_components/`). Use it too when the user
@@ -120,7 +120,8 @@ signatures come from the docs instead of memory.
 ## Architecture
 
 Read `references/architecture.md` for the full data-flow, coordinator, config
-flow, and entity design patterns.
+flow, and entity design patterns, and for authentication: prefer OAuth2, an
+API key or a persisted refresh token over the user's password at runtime.
 
 ## Coding conventions
 
