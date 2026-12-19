@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.11.0](https://github.com/roquerodrigo/ha-integration-dev-skill/compare/v1.10.0...v1.11.0) (2026-12-19)
+
+The skill now covers authentication with persisted session tokens and a checklist for removing unused blueprint leftovers.
+
+### New features
+
+- The skill now guides authentication in Home Assistant integrations, preferring OAuth2, API keys or persisted refresh tokens over the user's password, with guidance on token persistence, renewal and reauth. ([#47](https://github.com/roquerodrigo/ha-integration-dev-skill/pull/47))
+- The code review checklist now includes authentication and session checks, such as persisted rotating tokens, expiry-driven renewal and reauth reachable only from real credential rejections. ([#47](https://github.com/roquerodrigo/ha-integration-dev-skill/pull/47))
+- The code review reference gains a dead code and template leftovers checklist covering unused blueprint samples, strings, tests, dependencies and doc examples, and new integration guidance now points to it. ([#49](https://github.com/roquerodrigo/ha-integration-dev-skill/pull/49))
+
 ## [1.10.0](https://github.com/roquerodrigo/ha-integration-dev-skill/compare/v1.9.0...v1.10.0) (2026-11-25)
 
 ### New features
