@@ -31,7 +31,7 @@ SDK, or a Lovelace custom card. The skill bundles:
   (`>=` floors, never `==`), PyPI release flow, and the manifest×pin
   parity rule.
 - **Maintenance** — dependency upkeep (paired Home Assistant bumps),
-  validating on a live instance, and the PR/rebase-merge closing flow.
+  validating on a live instance, and the PR/merge closing flow.
 - **Official docs index** — where each Home Assistant API is documented on
   `contributors.home-assistant.io`, and how to fetch the current page as
   Markdown instead of relying on remembered signatures.

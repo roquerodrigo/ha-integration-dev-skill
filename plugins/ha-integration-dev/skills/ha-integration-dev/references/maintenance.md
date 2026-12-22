@@ -12,10 +12,11 @@ through pull requests:
   branching for any new work.
 - **Every change goes through a PR** — never push to `main` directly, and
   never loosen branch protection to rush a fix through.
-- **Merges are rebase-merges only** (merge commits and squash are disabled).
-  Keep each commit a valid Conventional Commit: after a rebase-merge the
-  individual commits land on `main` as-is, and Release Autopilot reads them
-  one by one.
+- **Merge by squash or rebase, never with a merge commit**: its message gets
+  in the way of the changelog Release Autopilot generates from the commits.
+  Keep each commit a valid Conventional Commit, since a rebase-merge lands
+  them on `main` as they are. The pull request title follows the same format,
+  since a squash turns it into the commit subject.
 - **Opening the PR is where autonomous work stops.** Merging and releasing
   are the maintainer's call — leave the PR open for review instead of
   self-merging, unless explicitly told otherwise.

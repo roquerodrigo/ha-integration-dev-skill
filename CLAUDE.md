@@ -95,5 +95,5 @@ with feature branches and PRs for every change (see `git log` — commits are
 Conventional Commits; with rebase merging the subjects carry no `(#N)` PR
 number, so don't add one) — this follows the
 global public-repo convention (branch + PR, never push straight to `main`,
-rebase merge only — merge commits and squash are disabled). Update `main`
+merge by squash or rebase, never with a merge commit). Update `main`
 locally before branching for a new feature.

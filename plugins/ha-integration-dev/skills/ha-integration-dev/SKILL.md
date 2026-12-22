@@ -167,7 +167,7 @@ local wheel validation before a release.
 ## Maintenance and closing flow
 
 Read `references/maintenance.md` for what happens after lint and tests pass:
-the branch-protection/PR/rebase-merge closing flow, validating on a live Home
+the branch-protection/PR/merge closing flow, validating on a live Home
 Assistant instance (with the integration's debug logging always on), and the
 paired `homeassistant` +
 `pytest-homeassistant-custom-component` dependency bump.
