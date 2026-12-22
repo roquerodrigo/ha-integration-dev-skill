@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.11.1](https://github.com/roquerodrigo/ha-integration-dev-skill/compare/v1.11.0...v1.11.1) (2026-12-22)
+
+### Improvements
+
+- The maintenance guidance in the skill now accepts squash or rebase merges, rules out merge commits, and asks for pull request titles in Conventional Commits format. ([#50](https://github.com/roquerodrigo/ha-integration-dev-skill/pull/50))
+
 ## [1.11.0](https://github.com/roquerodrigo/ha-integration-dev-skill/compare/v1.10.0...v1.11.0) (2026-12-19)
 
 The skill now covers authentication with persisted session tokens and a checklist for removing unused blueprint leftovers.
