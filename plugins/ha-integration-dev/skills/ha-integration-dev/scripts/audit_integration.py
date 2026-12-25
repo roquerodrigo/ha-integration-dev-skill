@@ -150,6 +150,8 @@ def call_findings(call: ast.Call, module: str) -> Iterator[str]:
         yield f"{last} without a translation_key"
     if name in {"asyncio.create_task", "asyncio.ensure_future"}:
         yield f"bare {name}: use the config entry's task helpers"
+    if last == "async_set_unique_id" and [dotted(argument) for argument in call.args] == ["DOMAIN"]:
+        yield "fixed unique_id: use single_config_entry in the manifest"
     if "coordinator" in module and name == "super().__init__":
         for required in ("config_entry", "always_update"):
             if required not in names and None not in names:
@@ -187,6 +189,10 @@ def module_findings(tree: ast.Module, module: str) -> Iterator[tuple[int, str]]:
             targets = node.targets if isinstance(node, ast.Assign) else [node.target]
             if any(dotted(target).rsplit(".", 1)[-1] == "_attr_icon" for target in targets):
                 yield node.lineno, "icon in Python: move it to icons.json"
+
+
+def reads_unloaded_data(source: str) -> bool:
+    return ".runtime_data" in source and "ConfigEntryState" not in source
 
 
 def diagnostics_findings(source: str) -> Iterator[str]:
@@ -300,6 +306,8 @@ def audit(repository: Path) -> list[Finding]:
         add(package / "diagnostics.py", message)
     if "add_update_listener(" in code and "async_update_reload_and_abort(" in code:
         add(package / "__init__.py", "update listener with async_update_reload_and_abort: the entry reloads twice")
+    if reads_unloaded_data(sources.get(package / "diagnostics.py", "")):
+        add(package / "diagnostics.py", "runtime_data read without checking that the entry is loaded")
     if "Store(" in code and not re.search(r"async def async_remove_entry\b", code):
         add(package / "__init__.py", "a Store is created and async_remove_entry does not exist")
     english = package / "translations" / "en.json"

@@ -50,6 +50,12 @@ Layout and registration:
   bump (every test on a live instance) keeps its old URL, and browsers run the
   old card. Hash the card file at setup (a short SHA-256 prefix, read in the
   executor) and append it: any edit then changes the URL on the next setup.
+- Register the static path and the resource before the first refresh, so an
+  upstream that is offline at startup does not leave the dashboard without its
+  card.
+- Resources managed in YAML cannot be edited by code: fall back to
+  `add_extra_js_url` there. In tests, that mode is `lovelace: {resource_mode:
+  yaml}`.
 - Guard the definition for re-imports and double-registration:
   ```js
   if (!customElements.get("my-card")) {

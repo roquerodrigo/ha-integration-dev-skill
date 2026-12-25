@@ -29,6 +29,8 @@ custom_components/<domain>/
 │   ├── json_types.py        #   JsonPrimitive, JsonValue, JsonObject
 │   ├── runtime_data.py      #   <Domain>Data and the ConfigEntry alias
 │   └── <concept>/           #   the models of the domain
+├── card/                    # registration of an embedded card (its files stay in www/)
+├── migrations/              # one file per change of what was stored
 ├── services/                # one handler per action
 ├── storage/                 # one Store per file
 ├── <concept>/               # any other subject: connection/, credentials/
@@ -90,13 +92,16 @@ repo's own `CODE_STYLE.md` predates the rule.
 - `@dataclass(frozen=True, slots=True)` for everything the code passes around,
   the coordinator payload included. The runtime data is the same.
 - `TypedDict` only for what really is JSON: `entry.data`, the options, the
-  diagnostics and a raw response a parser reads.
+  diagnostics and a raw response a parser reads. One that a single package uses
+  lives in that package.
 
 ## Runtime data
 
 All integration state lives on `entry.runtime_data: <Domain>Data`, defined in
 `models/runtime_data.py`. Never use `hass.data[DOMAIN]`. The `runtime_data` is
-automatically discarded on unload.
+automatically discarded on unload. It holds only what entities, actions or
+diagnostics read: a client nobody but the coordinator uses stays in the
+coordinator.
 
 ```python
 @dataclass(frozen=True, slots=True)
@@ -214,6 +219,8 @@ device_id). Aborts on duplicate.
 - Reauth and reconfigure end in `async_update_reload_and_abort`, which already
   reloads the entry (see "Options flow" for what must not coexist with it).
 - Every field has a `data_description`.
+- A public API with no cookies or credentials is validated with the shared
+  session (`async_get_clientsession`), which needs no cleanup.
 - A session created only to validate credentials uses
   `async_create_clientsession(hass, auto_cleanup=False)` and `detach()` in a
   `finally`. Never `close()` a session from Home Assistant: the method is
@@ -483,6 +490,10 @@ exceptions at the boundary — nothing above catches raw upstream exceptions.
 - **Parsing is inside the boundary.** A `KeyError`, `TypeError`, `ValueError`
   or `JSONDecodeError` from an unexpected payload becomes the client error too.
   `cast()` validates nothing.
+- **One bad item does not take the others down.** In a list, a wrongly typed
+  optional field becomes `None`, and an item without its identifier is skipped,
+  both logged at `debug`. The parser raises when the payload has the wrong shape
+  or nothing in it is usable.
 - **A failure never looks like an empty result.** A wrapper that swallows an
   error returns `None` or raises, never `[]`.
 - **A missing value is `None`, never 0, `False` or a default enum member.** A 0
@@ -518,6 +529,8 @@ Sensitive keys go into `TO_REDACT: frozenset[str]`.
   user or the device: e-mail, MAC, serial, device id, IP, coordinates, names of
   rooms and people.
 - `entry.title` is often the account e-mail: leave it out.
+- Diagnostics are also asked for when the setup failed. Read `runtime_data` only
+  when `entry.state is ConfigEntryState.LOADED`.
 - What `TO_REDACT` hides does not appear in log lines either. Users attach both
   to public issues.
 
