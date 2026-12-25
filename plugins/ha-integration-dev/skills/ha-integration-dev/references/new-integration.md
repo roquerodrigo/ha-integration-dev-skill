@@ -120,8 +120,10 @@ as the class prefix. Replace globally:
   "codeowners": ["@<your-github-handle>"],
   "config_flow": true,
   "documentation": "https://github.com/<your-github-org>/ha-<new-name>",
+  "integration_type": "<device|hub|service>",
   "iot_class": "<local_polling|cloud_polling|cloud_push|local_push>",
   "issue_tracker": "https://github.com/<your-github-org>/ha-<new-name>/issues",
+  "loggers": ["<sdk_package>"],
   "requirements": ["<sdk-package>==<version>"],
   "version": "0.1.0"
 }
@@ -237,8 +239,11 @@ In `coordinator.py`:
 For each platform:
 1. Create entity class(es) — one class per entity.
 2. Implement `async_setup_entry()` that instantiates and registers entities.
-3. Add the platform to `PLATFORMS` in `__init__.py`.
-4. Add translations for entity names and enum states.
+3. Set `PARALLEL_UPDATES` in the platform module: `0` for read-only
+   platforms on a coordinator, `1` when the entities send commands.
+4. Add the platform to `PLATFORMS` in `__init__.py`.
+5. Add translations for entity names and enum states, and icons in
+   `icons.json`, never in `_attr_icon`.
 
 ## Step 11: Add translations
 
@@ -277,7 +282,9 @@ uv run mypy custom_components/<new_domain>
 uv run pytest
 ```
 
-Run the leftover sweep in "Dead code and template leftovers"
+Run the audit script (see "Automated audit" in
+[code-review.md](./code-review.md)) until it reports nothing, then the leftover
+sweep in "Dead code and template leftovers"
 ([code-review.md](./code-review.md)): nothing copied from the blueprint may
 survive without a consumer, docs included.
 

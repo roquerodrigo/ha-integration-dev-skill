@@ -27,6 +27,40 @@ LICENSE                      # must exist — publishing "MIT" metadata without
 - mypy runs with **`strict = true`** — an SDK owns its whole type surface,
   so there is no framework boundary to relax for.
 - Set `readme` in `[project]` — without it the PyPI page renders empty.
+- **The sdist leaves the tests out** (`[tool.hatch.build.targets.sdist]` with
+  `exclude = ["tests"]`). A version on PyPI cannot be edited, so a real value
+  left in a fixture would stay there for good.
+- Imports are absolute, from the package name, with `ban-relative-imports =
+  "all"`. Relative imports are only for the code of the integration.
+- The ruff `ignore` list is the one of the integration without `TID252`. A
+  rule that one file breaks goes in `per-file-ignores`. `BLE001` is never
+  ignored for the whole SDK.
+
+## What belongs in the SDK
+
+Everything that talks to the vendor: local protocol, cloud login, request
+signing, encryption, decoding. The integration keeps what depends on Home
+Assistant: persisting the session, reauth, entities. A `cloud/` subpackage in
+the integration is only for when there is no companion SDK.
+
+## Errors, connections and logs
+
+- **Three separate error classes at least**: connection (retryable),
+  credentials, and "the device answered with an error". The consumer decides
+  by class, so never make it look at `__cause__` or at the message.
+- Nothing raw escapes: wrap `OSError`, DNS failures, timeouts, the errors of
+  the transport library **and** parse errors, such as an HTML page with
+  status 200.
+- Every network call has a timeout.
+- `connect()` closes what it opened when a later step fails or is cancelled.
+  After it raises, a new `connect()` starts from scratch.
+- Accept an `aiohttp.ClientSession` in the public client, and close only the
+  session the SDK itself created.
+- Keep a reference to every task, cancel and await it in `async_close()`, and
+  consume its exception.
+- A decoder returns `None` for a field the reply does not carry.
+- Never log tokens, keys, whole responses or decrypted payloads, at any level.
+  Secret dataclass fields use `field(repr=False)`, with a test that checks it.
 
 ## Dependency policy — never pin runtime dependencies
 
@@ -62,13 +96,8 @@ consuming an SDK should carry this test:
 ```python
 def test_manifest_sdk_pin_matches_dev_group() -> None:
     """The SDK version HA installs is the one the test suite runs against."""
-    manifest = json.loads(
-        Path("custom_components/<domain>/manifest.json").read_text()
-    )
-    requirement = next(
-        item for item in manifest["requirements"]
-        if item.startswith("<sdk-package>")
-    )
+    manifest = json.loads(Path("custom_components/<domain>/manifest.json").read_text())
+    requirement = next(item for item in manifest["requirements"] if item.startswith("<sdk-package>"))
     pyproject = tomllib.loads(Path("pyproject.toml").read_text())
     assert requirement in pyproject["dependency-groups"]["dev"]
 ```

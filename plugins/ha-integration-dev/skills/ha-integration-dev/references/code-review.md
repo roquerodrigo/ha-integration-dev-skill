@@ -4,15 +4,46 @@ Use this when reviewing a PR against a HA integration that follows the
 conventions in this skill. Items are grouped by area; cite the file and line
 when flagging a violation. Hard rules first, judgment-calls later.
 
+## Automated audit
+
+Run the audit first; it settles the mechanical items, so the review can go to
+what needs reading:
+
+```sh
+python3 <skill directory>/scripts/audit_integration.py <repository>
+```
+
+It lists one finding per line and exits 1 when there is any. It needs a Python
+at least as new as the syntax of the repository. A finding outside the scope of
+the PR is a note for the maintainer.
+
+## Lifecycle and failure paths
+
+Read [lifecycle.md](./lifecycle.md) for any change that touches a task, a
+connection, a subprocess or a timer. Then look for these, the most frequent
+real defects:
+
+- A resource acquired before its release is registered.
+- `entry.async_create_task` on something that sleeps or loops.
+- An error swallowed into `[]`, 0 or `False`, which the caller takes for a real
+  answer.
+- A transient failure classified as an authentication error, or one that
+  discards a refresh token.
+- A payload parsed outside the `try` that maps the client errors.
+- Devices or entities removed because one poll came back empty.
+- An entity command that lets the client error escape.
+- An update listener next to `async_update_reload_and_abort`.
+- An editable host used as `unique_id`.
+- A secret or identifier in a log line, a `repr`, a chained traceback, the
+  diagnostics or a fixture.
+
 ## Coordinator (`coordinator.py`, `<purpose>_coordinator.py`)
 
 - Return type is `DataUpdateCoordinator[PayloadType]` with a concrete
   TypedDict or dataclass — never `Any` or bare `dict`.
 - `_async_update_data()` maps auth errors → `ConfigEntryAuthFailed` and
-  comms errors → `UpdateFailed`. No raw upstream/SDK exception escapes. A
-  documented grace-period / last-known-data fallback (returning the previous
-  payload for a known-flaky upstream) is an accepted alternative to raising
-  `UpdateFailed` — don't flag it when the degradation strategy is explicit.
+  comms errors → last known data within `FAILURE_GRACE_PERIOD`, then
+  `UpdateFailed`. No raw upstream/SDK exception escapes.
 - First setup uses `await coordinator.async_config_entry_first_refresh()`,
   not `async_refresh()`. **Accepted local-push variant:** a non-blocking
   `entry.async_create_task(hass, coordinator.async_refresh())` when the
@@ -222,7 +253,8 @@ See "Authentication and sessions" in [architecture.md](./architecture.md).
 ## Diagnostics & repairs
 
 - Any new sensitive field added to the payload appears in `TO_REDACT` in
-  `diagnostics.py`. An **empty `TO_REDACT` is valid** when the entry holds no
+  `diagnostics.py`, and identifiers count as sensitive (see "Diagnostics" in
+  `architecture.md`). An **empty `TO_REDACT` is valid** when the entry holds no
   secrets (e.g. just a socket path) — don't demand redaction of non-secrets.
 - `repairs.py` and `test_repairs.py` exist only if the integration actually
   registers issues. If it doesn't, both should have been deleted, with the
@@ -230,6 +262,8 @@ See "Authentication and sessions" in [architecture.md](./architecture.md).
   leftovers" below). Flag a `repairs.py` that registers nothing.
 - New issues registered via the repairs flow have translated strings under
   `issues.<issue_id>`.
+- The issue id contains the entry id, and the issue is deleted in
+  `async_remove_entry`. `is_fixable=True` only when the flow fixes something.
 
 ## Exception hierarchy
 

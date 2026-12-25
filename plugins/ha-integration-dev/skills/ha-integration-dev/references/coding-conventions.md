@@ -170,15 +170,25 @@ Within an entity class, declare members top-to-bottom in this order:
 - Never `time.sleep()` in a coroutine — use `await asyncio.sleep(...)`.
 - Never a bare `asyncio.create_task(coro)` — HA neither tracks nor cancels
   it. Pick the helper that matches the task's lifetime:
-  - `entry.async_create_task(hass, coro)` for work scoped to a config entry —
-    cancelled automatically when the entry unloads.
-  - `entry.async_create_background_task(hass, coro, name)` for long-lived
-    per-entry work (push listeners, reconnect supervisors) that must not
-    block startup and still gets cancelled on unload.
+  - `entry.async_create_task(hass, coro)` for short work scoped to a config
+    entry. Unload **awaits it for up to 10 s and does not cancel it**.
+  - `entry.async_create_background_task(hass, coro, name)` for anything that
+    sleeps, loops or waits (push listeners, reconnect supervisors): it does
+    not block startup and is cancelled on unload.
   - `hass.async_create_task(coro)` only for work that outlives any single
     entry.
 - Use `homeassistant.util.dt.utcnow()` over `datetime.now(UTC)`. The HA helper
   is patchable in tests.
+- Tasks, connections, subprocesses and timers follow
+  [lifecycle.md](./lifecycle.md).
+
+## Schemas
+
+From Home Assistant 2026.10 on, schemas use `probatio` (`probatio.Schema`,
+`probatio.Required`, `probatio.In`). `voluptuous` still works at runtime
+through a shim, but `async_show_form(data_schema=...)` and
+`async_register(schema=...)` are typed with `probatio.Schema`, so mypy rejects
+it. Below 2026.10, keep `voluptuous`.
 
 ## Imports
 
@@ -187,7 +197,8 @@ Every module starts with `from __future__ import annotations`.
 - Same-package relative imports (`from .module import …`).
 - Type-only imports inside `if TYPE_CHECKING:` block.
 - `noqa` comments reserved for unavoidable framework constraints (e.g.
-  `ARG001` for HA callback parameters).
+  `ARG001` for HA callback parameters). A rule the whole repo disagrees with is
+  ignored once in `pyproject.toml`, never with a `noqa` on every line.
 
 ## Docstrings
 
@@ -229,8 +240,8 @@ Style: PEP 257 with the **D211 + D213** pair (which is what `ignore = ["D203", "
   (`LOGGER: Logger = getLogger(__package__)`).
 - Lazy `%`-formatting, never f-strings:
   ```python
-  LOGGER.warning("Refresh failed: %s", exception)   # correct
-  LOGGER.warning(f"Refresh failed: {exception}")     # wrong
+  LOGGER.warning("Refresh failed: %s", exception)  # correct
+  LOGGER.warning(f"Refresh failed: {exception}")  # wrong
   ```
 - Levels: `debug` (poll summaries, and every ambiguous response accepted
   instead of raised), `info` (lifecycle), `warning` (recoverable),
@@ -238,7 +249,13 @@ Style: PEP 257 with the **D211 + D213** pair (which is what `ignore = ["D203", "
 - Use `LOGGER.exception("msg")` inside `except:` blocks — it logs the
   traceback automatically. Don't use `LOGGER.error(..., exc_info=True)`
   when `.exception(...)` will do.
-- Never log secrets.
+- Never log secrets, nor a whole request, response or payload that may carry
+  them. This includes `debug`: users attach debug logs to public issues.
+- **Sanitizing the message is not enough.** When the original exception may
+  contain a credential (a URL with a token in the query string), raise the clean
+  one `from None`: with `from exception` the traceback still prints it. Log
+  the path of a URL at most: tokens travel in path parameters too.
+- Secret fields of a dataclass use `field(repr=False)`, or any `%s` prints them.
 
 ## Error messages
 
@@ -311,11 +328,12 @@ them to whatever is current when you scaffold. The exact-pin rule applies to
 dependencies (`[project] dependencies`) must use `>=` floors instead — see
 `sdk.md` for why `==` there breaks installs inside Home Assistant.
 
-Do **not** list `pytest`, `pytest-asyncio` or `pytest-cov` in `dev`:
-`pytest-homeassistant-custom-component` already pins all three exactly, so a
-direct pin only duplicates the harness, and Dependabot then proposes bumps
-that can never resolve. They arrive transitively and move with the harness
-(see the paired bump in `maintenance.md`).
+Do **not** list `pytest` or `pytest-asyncio` in `dev`: the test harness
+already pins them exactly, so a direct pin only duplicates it, and Dependabot
+then proposes bumps that can never resolve. `pytest-cov` is listed because
+`pytest-homeassistant` does not bring it. Repos still below Home Assistant
+2026.11 use the previous harness, which does; see the paired bump in
+`maintenance.md`.
 
 ```toml
 [project]
@@ -331,7 +349,8 @@ package = false
 dev = [
     "homeassistant==<current>",
     "pre-commit==<current>",
-    "pytest-homeassistant-custom-component==<current>",
+    "pytest-cov==<current>",
+    "pytest-homeassistant==<same as homeassistant>",
 ]
 lint = [
     "ruff==<current>",
@@ -340,9 +359,11 @@ lint = [
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 pythonpath = ["."]
 addopts = [
+    "-p", "no:respx",
     "--cov=custom_components/<domain>",
     "--cov-report=term-missing",
     "--cov-fail-under=90",
@@ -379,6 +400,8 @@ ignore = [
     "D212",    # multi-line-summary-first-line — we use D213 instead
     "COM812",  # incompatible with `ruff format`
     "ISC001",  # incompatible with `ruff format`
+    "CPY001",  # no copyright headers
+    "TID252",  # relative imports are the convention inside the integration
 ]
 
 [tool.ruff.lint.flake8-pytest-style]

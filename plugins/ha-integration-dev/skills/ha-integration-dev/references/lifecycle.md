@@ -1,0 +1,122 @@
+# Lifecycle: tasks, processes and connections
+
+Read this before writing or reviewing anything that outlives a single call: a
+background task, a push listener, a BLE or socket connection, a subprocess, a
+timer, a local server. Most real defects in integrations live here, and none
+of them shows up in a happy-path test.
+
+## Setup and unload
+
+- **Register the release before acquiring.** `async_unload_entry` never runs
+  for an entry that failed to load; `entry.async_on_unload` callbacks run in
+  both cases. Build the client, register its close on the next line, then
+  await:
+
+  ```python
+  client = <Domain>ApiClient(...)
+  entry.async_on_unload(client.async_close)
+  await coordinator.async_config_entry_first_refresh()
+  ```
+
+- A client the config flow builds only to probe the connection is closed in a
+  `finally`.
+- **What Home Assistant does with entry tasks on unload:**
+
+  | Created with | On unload |
+  | --- | --- |
+  | `entry.async_create_task` | **Not cancelled.** Awaited for up to 10 s, then left running with a warning |
+  | `entry.async_create_background_task` | Cancelled, then awaited |
+
+  Anything that sleeps, loops or waits for a device is a background task.
+- **Never arm a timer after shutdown.** A `finally` that reschedules runs
+  during unload too: check the coordinator's or the owner's stopped flag first.
+- **Entries are not unloaded when Home Assistant stops.** Whoever owns a child
+  process, a network service or an mDNS record also listens to
+  `EVENT_HOMEASSISTANT_STOP`, through `entry.async_on_unload(hass.bus.async_listen_once(...))`.
+- `entry.runtime_data` is deleted on unload. A hook that can run on an unloaded
+  entry (`async_remove_config_entry_device`, `async_remove_entry`, diagnostics)
+  checks `entry.state is ConfigEntryState.LOADED` before reading it.
+- `async_remove_entry` deletes every `Store` the entry created, not only the
+  token store. A `Store` written on every poll uses `async_delay_save`.
+
+## Start, stop and concurrency
+
+- **One lock covers start, stop and reset** of the same resource. A button
+  pressed twice, or a reload during a slow start, otherwise builds two of it.
+- **Re-check the state inside the lock.** Without it the lock only queues
+  duplicates: ten callers that find the session expired log in ten times.
+- **Re-check after every `await` that precedes an acquisition**: is the owner
+  still running, does the caller still want this? A viewer may have left while
+  the stream URL was being resolved.
+- **A device that accepts one connection at a time** needs one `asyncio.Lock`
+  in the API client. `PARALLEL_UPDATES` does not replace it: it is per
+  platform, and does not cover the coordinator or actions.
+- An outer timeout is longer than the sum of the inner ones, or it interrupts
+  the cleanup.
+
+## Cancellation
+
+- Cleanup of a half-open connection or process must also run on
+  `CancelledError`, which `except Exception` does not catch. Use `finally`, or
+  `except BaseException` followed by `raise`.
+- To stop a task you own, do not write
+  `with suppress(asyncio.CancelledError): await task`: it also swallows the
+  cancellation of the caller. Use:
+
+  ```python
+  task.cancel()
+  await asyncio.gather(task, return_exceptions=True)
+  ```
+
+## Supervisors and reconnection
+
+- **One owner reconnects**, the SDK or the integration, never both. If the
+  integration supervises, disable the SDK's own reconnection.
+- Everything the loop does is inside its `try`, building the stream included.
+  An exception raised outside it kills the supervisor silently.
+- Every early return and every failure path reschedules the next attempt.
+- Credential errors stop the loop and start reauth. Retrying them forever ends
+  in an account lockout.
+- Every reconnection triggers a refresh, since events were lost meanwhile.
+
+## Push together with polling
+
+- `coordinator.async_set_updated_data` cancels the scheduled poll and the
+  pending debounced refresh, and restarts the interval. When some data only
+  comes from polling, frequent pushes postpone it indefinitely: give that data
+  its own coordinator or schedule.
+- A poll that started before a push must not overwrite the pushed fields with
+  older ones. Stamp readings with the time they were observed and keep the
+  newest.
+- One-shot data on the coordinator ("changes since the last refresh") is
+  cleared at the start of `_async_update_data`, so a failed refresh does not
+  announce the same change twice.
+- The first read of a history or an event log only records where it stands; it
+  never fires events. Finish reading every page before calling it seeded.
+
+## Subprocesses
+
+- Enter `try/finally` on the line after `create_subprocess_exec`. On **every**
+  exit: `terminate()`, bounded wait, `kill()`, bounded wait. Keep that sequence
+  in one helper and use it for short probes too.
+- Drain every pipe. Keep the last lines of stderr and log them, redacted, with
+  the exit code: `ffmpeg` quotes its input URL, password included.
+- A running process or an open socket does not prove that it works. Put a
+  watchdog on the output, and never keep serving the last frame of a source
+  that stopped.
+
+## Physical commands
+
+- When the connection fails **after** a command was sent, the outcome is
+  unknown. Schedule a re-read of the state instead of keeping the old one.
+- A failure of a secondary step (clock sync, a log read) never fails a command
+  that was already confirmed.
+- With several devices in one entry, refresh the one that changed, not all.
+
+## What to test
+
+- Setup that fails after the resource was acquired: it is released.
+- Unload while an operation is in flight: nothing is re-armed.
+- Cancellation in the middle of a connection or of a subprocess.
+- Two concurrent starts, and a stop during a start.
+- **The poll after the failed one**, not only the failure.
