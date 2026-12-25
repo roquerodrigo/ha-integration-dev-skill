@@ -89,7 +89,9 @@ repo's own `CODE_STYLE.md` predates the rule.
 - **No conversion inside the model**: no `from_api`, `from_json` or `to_dict`.
   A parser in `api/parsers/` turns the payload into the model and is the only
   place that knows the names and the quirks of the upstream.
-- **No I/O, no Home Assistant and no other model's data** in it either.
+- **No I/O, no Home Assistant and no other model's data** in it either. A
+  calculation that crosses models lives in a package named after it
+  (`pricing/`).
 - `@dataclass(frozen=True, slots=True)` for everything the code passes around,
   the coordinator payload included. The runtime data is the same.
 - `TypedDict` only for what really is JSON: `entry.data`, the options, the
@@ -127,7 +129,9 @@ type <Domain>ConfigEntry = ConfigEntry[<Domain>Data]
   `entry.async_create_task(hass, coordinator.async_refresh())` is the accepted
   alternative — blocking setup on a device that is legitimately out of reach
   would keep the entry from ever loading.
-- Pass `always_update=False` when the payload compares cleanly with `__eq__`.
+- Pass `always_update=False` when the payload compares cleanly with `__eq__`. Pass
+  `True` when an entity computes its state from the date as well as from the
+  payload, such as a price that changes with the month.
 - Error mapping inside `_async_update_data`:
   - Authentication errors → `raise ConfigEntryAuthFailed(...)` (starts reauth)
   - Communication errors → return the last known data while the outage is
@@ -481,9 +485,13 @@ For history the upstream publishes late (energy, gas, water), import with
 
 - `StatisticMetaData` sets `mean_type` and `unit_class`, and the manifest
   declares `recorder` in `dependencies`.
-- Import a trailing window again on each run, so a revised period is corrected
-  and a period published while Home Assistant was off is not lost.
-- A period with no reading is skipped, never imported as 0.
+- **Compare every period the upstream lists with the stored rows, and write what
+  differs.** That corrects revised periods and recovers one published while Home
+  Assistant was off.
+- `sum` is cumulative: a revised period means rewriting every later row too.
+- A period with no reading is skipped, never imported as 0, and keeps the value
+  already stored.
+- Test by reading the rows back from the recorder.
 
 ## Exception hierarchy
 
@@ -506,6 +514,8 @@ exceptions at the boundary — nothing above catches raw upstream exceptions.
   or nothing in it is usable.
 - **A failure never looks like an empty result.** A wrapper that swallows an
   error returns `None` or raises, never `[]`.
+- An enum has no member valued `unknown` or `unavailable`, which are reserved
+  states: a value the upstream adds later is `None`.
 - **A missing value is `None`, never 0, `False` or a default enum member.** A 0
   on a `TOTAL_INCREASING` sensor adds the whole counter to the statistics when
   the real reading returns, and a missing "closed" flag reads as an open door.

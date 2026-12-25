@@ -37,7 +37,9 @@ of them shows up in a happy-path test.
   entry (`async_remove_config_entry_device`, `async_remove_entry`, diagnostics)
   checks `entry.state is ConfigEntryState.LOADED` before reading it.
 - `async_remove_entry` deletes every `Store` the entry created, not only the
-  token store. A `Store` written on every poll uses `async_delay_save`.
+  token store. A `Store` written on every poll uses `async_delay_save`, and
+  removal goes through the same `Store` object, or a pending write recreates the
+  file.
 
 ## Start, stop and concurrency
 
