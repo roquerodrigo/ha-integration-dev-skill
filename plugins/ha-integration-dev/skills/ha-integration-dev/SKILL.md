@@ -123,6 +123,12 @@ Read `references/architecture.md` for the full data-flow, coordinator, config
 flow, and entity design patterns, and for authentication: prefer OAuth2, an
 API key or a persisted refresh token over the user's password at runtime.
 
+## Lifecycle
+
+Read `references/lifecycle.md` before writing or reviewing anything that
+outlives one call: background tasks, push listeners, BLE or socket
+connections, subprocesses, timers, or a client the setup must release.
+
 ## Coding conventions
 
 Read `references/coding-conventions.md` for typing, naming, imports, properties,
@@ -136,7 +142,9 @@ coverage gates, and CI/CD pipeline.
 ## Code review
 
 Read `references/code-review.md` for the per-area checklist to use when
-reviewing a PR against a repo that follows these conventions, and
+reviewing a PR against a repo that follows these conventions (it starts with
+`scripts/audit_integration.py`, which also runs before opening a PR of your
+own), and
 `references/quality-scale.md` for Home Assistant's Bronze-to-Platinum quality
 rules — a review lens, and the scope when the user asks for a tier. Nothing
 ships without a consumer: blueprint samples and code left behind by a removed
