@@ -91,7 +91,7 @@ class AuditTest(unittest.TestCase):
             "asyncio.create_task(run())\n": "bare asyncio.create_task",
             "async def f():\n    with suppress(asyncio.CancelledError):\n        await t\n": "suppress(Canc",
             "with suppress(Exception):\n    run()\n": "suppress(Exception)",
-            'class S(E):\n    _attr_icon = "mdi:x"\n': "icons.json",
+            "class S(E):\n    entity_description = Description()\n": "constants of the class",
             "async def async_remove_config_entry_device(h, entry, d):\n    entry.runtime_data\n": "unloaded entry",
             "store = Store(hass, 1, 'x')\n": "async_remove_entry does not exist",
             "entry.add_update_listener(f)\nself.async_update_reload_and_abort(entry)\n": "reloads twice",
@@ -150,6 +150,12 @@ class AuditTest(unittest.TestCase):
         self.assert_only(exposed, "account e-mail")
         redacted = {f"{PACKAGE}/diagnostics.py": declaration % 'CONF_HOST, "title"' + usage}
         self.assertEqual(self.audit(files=redacted), [])
+
+    def test_entity_icons_belong_to_the_class(self) -> None:
+        self.assert_only({f"{PACKAGE}/icons.json": '{"entity": {}, "services": {}}'}, "declare each one in its class")
+        source = 'class S(E):\n    _attr_icon = "mdi:water"\n'
+        files = {f"{PACKAGE}/icons.json": '{"services": {}}', f"{PACKAGE}/sensor/flow.py": source}
+        self.assertEqual(self.audit(files=files), [])
 
     def test_diagnostics_of_an_entry_that_is_not_loaded(self) -> None:
         source = "data = entry.runtime_data.coordinator.data\n"

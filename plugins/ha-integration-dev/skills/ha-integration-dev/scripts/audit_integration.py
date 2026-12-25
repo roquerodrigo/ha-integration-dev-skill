@@ -183,12 +183,10 @@ def module_findings(tree: ast.Module, module: str) -> Iterator[tuple[int, str]]:
             source = ast.unparse(node)
             if node.name in UNLOADED_HOOKS and ".runtime_data" in source and "ConfigEntryState" not in source:
                 yield node.lineno, f"{node.name} reads runtime_data, which does not exist on an unloaded entry"
-            if node.name == "icon":
-                yield node.lineno, "icon in Python: move it to icons.json"
         elif isinstance(node, ast.Assign | ast.AnnAssign):
             targets = node.targets if isinstance(node, ast.Assign) else [node.target]
-            if any(dotted(target).rsplit(".", 1)[-1] == "_attr_icon" for target in targets):
-                yield node.lineno, "icon in Python: move it to icons.json"
+            if any(dotted(target) == "entity_description" for target in targets):
+                yield node.lineno, "entity_description: declare its values as constants of the class"
 
 
 def reads_unloaded_data(source: str) -> bool:
@@ -313,6 +311,9 @@ def audit(repository: Path) -> list[Finding]:
     english = package / "translations" / "en.json"
     for message in translation_findings(json.loads(english.read_text(encoding="utf-8")), code):
         add(english, message)
+    icons = package / "icons.json"
+    if icons.is_file() and "entity" in json.loads(icons.read_text(encoding="utf-8")):
+        add(icons, "entity icons in a file: declare each one in its class")
     for message in unused_constants(package, sources):
         add(package / "const.py", message)
     if package.name != "integration_blueprint":

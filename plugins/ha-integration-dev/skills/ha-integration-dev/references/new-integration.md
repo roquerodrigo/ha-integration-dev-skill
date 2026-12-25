@@ -244,8 +244,8 @@ For each platform:
 3. Set `PARALLEL_UPDATES` in the platform module: `0` for read-only
    platforms on a coordinator, `1` when the entities send commands.
 4. Add the platform to `PLATFORMS` in `__init__.py`.
-5. Add translations for entity names and enum states, and icons in
-   `icons.json`, never in `_attr_icon`.
+5. Add translations for entity names and enum states. The icon is an
+   `_attr_icon` of the class.
 
 ## Step 11: Add translations
 

@@ -142,7 +142,8 @@ See "Authentication and sessions" in [architecture.md](./architecture.md).
   private field with a property (see "Properties and `__init__`" in
   `coding-conventions.md`).
 - `__init__` omitted when it would only call `super().__init__(...)`.
-- Icons in `icons.json`, never in Python.
+- Icons in the entity class. Flag an `entity` section in `icons.json`, and an
+  `entity_description` that only holds fixed values.
 - Base entity sets `_attr_has_entity_name = True` and `device_info` as a
   `@property`; `_attr_attribution` only when the integration has a
   third-party data source to credit — don't demand an attribution string
@@ -290,7 +291,7 @@ What counts as a leftover:
   locale: `issues.<id>` with no `async_create_issue`, `exceptions.<key>` with
   no raise site, `config.error.<reason>` the flow never returns,
   `entity.<platform>.<key>` with no matching `_attr_translation_key`.
-  `icons.json` keys without an entity, and the blueprint's brand
+  `icons.json` keys without an action, and the blueprint's brand
   placeholders. Keep the `config.abort` keys Home Assistant's helpers use
   implicitly (`already_configured`, `reauth_successful`,
   `reconfigure_successful`, `unique_id_mismatch`) even though no literal
