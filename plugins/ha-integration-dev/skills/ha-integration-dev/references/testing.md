@@ -135,7 +135,10 @@ that line, see it fail, put it back. The ones that most often survive are:
 - the timeout (use a request that never answers, not an injected
   `TimeoutError`) and the status threshold (test a 404, not only a 503);
 - what runs before the first refresh (set up with the upstream offline);
-- the listener removed on unload, and the set of already known items.
+- the listener removed on unload, and the set of already known items;
+- one cookie jar per account (two entries that must not share a session);
+- grace periods and timeouts, when the test derives from the same constant:
+  assert the value once.
 
 ## Failure paths every integration tests
 
