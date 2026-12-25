@@ -1,5 +1,31 @@
 # Changelog
 
+## [1.12.0](https://github.com/roquerodrigo/ha-integration-dev-skill/compare/v1.11.1...v1.12.0) (2026-12-25)
+
+The skill gains an integration audit script, lifecycle and migration guidance, and revised conventions for code structure and Home Assistant versions.
+
+### New features
+
+- The skill includes an audit script that reports mechanical deviations from its conventions in a Home Assistant integration repository. ([#52](https://github.com/roquerodrigo/ha-integration-dev-skill/pull/52), [#54](https://github.com/roquerodrigo/ha-integration-dev-skill/pull/54), [#55](https://github.com/roquerodrigo/ha-integration-dev-skill/pull/55), [#56](https://github.com/roquerodrigo/ha-integration-dev-skill/pull/56))
+- New lifecycle guidance covers background tasks, connections, subprocesses, reconnection and unload, where many integration defects occur. ([#52](https://github.com/roquerodrigo/ha-integration-dev-skill/pull/52))
+- New rules cover entity commands, child devices, external statistics, dynamic entities, error classification, redaction and companion SDK boundaries. ([#52](https://github.com/roquerodrigo/ha-integration-dev-skill/pull/52), [#55](https://github.com/roquerodrigo/ha-integration-dev-skill/pull/55))
+- Testing guidance now lists failure paths every integration should test and explains how to confirm that a test can fail. ([#52](https://github.com/roquerodrigo/ha-integration-dev-skill/pull/52), [#55](https://github.com/roquerodrigo/ha-integration-dev-skill/pull/55))
+- A migration guide explains how to restructure an existing integration without breaking what its users already rely on. ([#55](https://github.com/roquerodrigo/ha-integration-dev-skill/pull/55))
+
+### Improvements
+
+- Integrations are now organised into packages by concept, with one class per file, immutable models and separate parsers. ([#54](https://github.com/roquerodrigo/ha-integration-dev-skill/pull/54))
+- Fixed entity values, including icons, are now declared as class constants, while values that can change are properties. ([#54](https://github.com/roquerodrigo/ha-integration-dev-skill/pull/54), [#56](https://github.com/roquerodrigo/ha-integration-dev-skill/pull/56))
+- Integrations must now target the latest stable Home Assistant, with matching versions in the development dependency, test harness and HACS minimum. ([#54](https://github.com/roquerodrigo/ha-integration-dev-skill/pull/54))
+- Code conventions now use probatio for schemas on recent Home Assistant releases and drop the postponed annotations import. ([#52](https://github.com/roquerodrigo/ha-integration-dev-skill/pull/52), [#54](https://github.com/roquerodrigo/ha-integration-dev-skill/pull/54))
+- Serving the last known data during a short outage is now the default coordinator behaviour. ([#52](https://github.com/roquerodrigo/ha-integration-dev-skill/pull/52))
+
+### Bug fixes
+
+- Testing guidance no longer relies on the discontinued test harness for newer Home Assistant releases and explains how to migrate. ([#52](https://github.com/roquerodrigo/ha-integration-dev-skill/pull/52))
+- The skill no longer states that short-lived config entry tasks are cancelled on unload, since Home Assistant waits for them instead. ([#52](https://github.com/roquerodrigo/ha-integration-dev-skill/pull/52))
+- Options flow guidance now uses OptionsFlowWithReload, avoiding an update listener that could reload the config entry twice. ([#52](https://github.com/roquerodrigo/ha-integration-dev-skill/pull/52))
+
 ## [1.11.1](https://github.com/roquerodrigo/ha-integration-dev-skill/compare/v1.11.0...v1.11.1) (2026-12-22)
 
 ### Improvements
