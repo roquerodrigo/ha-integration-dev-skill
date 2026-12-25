@@ -1,0 +1,154 @@
+"""Tests of the audit script: a clean integration, then one deviation at a time."""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+SCRIPT = (
+    Path(__file__).resolve().parent.parent
+    / "plugins/ha-integration-dev/skills/ha-integration-dev/scripts/audit_integration.py"
+)
+# The plugin ships its folder as it is: no __pycache__ in it.
+sys.dont_write_bytecode = True
+specification = importlib.util.spec_from_file_location("audit_integration", SCRIPT)
+audit_integration = importlib.util.module_from_spec(specification)
+specification.loader.exec_module(audit_integration)
+
+PACKAGE = "custom_components/example"
+OLD_HARNESS = "pytest-homeassistant-custom-component==0.13.365"
+CLEAN = {
+    f"{PACKAGE}/manifest.json": json.dumps(
+        {"domain": "example", "integration_type": "device", "loggers": ["sdk"], "requirements": ["sdk==1.0.0"]}
+    ),
+    f"{PACKAGE}/translations/en.json": json.dumps(
+        {
+            "config": {"step": {"user": {"data": {"host": "Host"}, "data_description": {"host": "Its address"}}}},
+            "exceptions": {"update_failed": {"message": "Failed"}},
+        }
+    ),
+    f"{PACKAGE}/const.py": 'DOMAIN = "example"\n',
+    f"{PACKAGE}/sensor.py": "from .const import DOMAIN\nPARALLEL_UPDATES = 0\n",
+    f"{PACKAGE}/coordinator.py": (
+        "class C(B):\n"
+        "    def __init__(self, hass, entry):\n"
+        "        super().__init__(hass, config_entry=entry, always_update=False)\n"
+        "    def fail(self):\n"
+        '        raise UpdateFailed(translation_domain="example", translation_key="update_failed")\n'
+    ),
+    "pyproject.toml": '[dependency-groups]\ndev = ["homeassistant==2026.12.2", "pytest-homeassistant==2026.12.2"]\n',
+    "tests/conftest.py": 'MAC = "02:00:00:00:00:01"\nHOST = "192.0.2.1"\n',
+}
+
+
+class AuditTest(unittest.TestCase):
+    def audit(self, **changes: str) -> list[str]:
+        with tempfile.TemporaryDirectory() as directory:
+            repository = Path(directory)
+            for name, content in {**CLEAN, **changes.get("files", {})}.items():
+                path = repository / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(content, encoding="utf-8")
+            return [f"{location}: {message}" for location, message in audit_integration.audit(repository)]
+
+    def assert_only(self, files: dict[str, str], expected: str) -> None:
+        findings = self.audit(files=files)
+        self.assertEqual(len(findings), 1, findings)
+        self.assertIn(expected, findings[0])
+
+    def test_a_clean_integration_has_no_findings(self) -> None:
+        self.assertEqual(self.audit(), [])
+
+    def test_platform_without_parallel_updates(self) -> None:
+        self.assert_only({f"{PACKAGE}/switch/__init__.py": "x = 1\n"}, "switch/__init__.py: no PARALLEL_UPDATES")
+
+    def test_manifest_without_loggers(self) -> None:
+        manifest = json.dumps({"integration_type": "device", "requirements": ["sdk==1.0.0"]})
+        self.assert_only({f"{PACKAGE}/manifest.json": manifest}, "no loggers")
+
+    def test_manifest_without_integration_type(self) -> None:
+        self.assert_only({f"{PACKAGE}/manifest.json": "{}"}, "no integration_type")
+
+    def test_requirement_without_an_exact_pin(self) -> None:
+        manifest = json.dumps({"integration_type": "hub", "loggers": ["sdk"], "requirements": ["sdk>=1"]})
+        self.assert_only({f"{PACKAGE}/manifest.json": manifest}, "without an exact pin")
+
+    def test_coordinator_without_config_entry(self) -> None:
+        source = (
+            "class C(B):\n    def __init__(self, hass):\n        super().__init__(hass, always_update=False)\n"
+            'KEY = "update_failed"\n'
+        )
+        self.assert_only({f"{PACKAGE}/coordinator.py": source}, "coordinator without config_entry")
+
+    def test_snippets_with_one_deviation(self) -> None:
+        for source, expected in {
+            'raise HomeAssistantError("failed")\n': "HomeAssistantError without a translation_key",
+            "asyncio.create_task(run())\n": "bare asyncio.create_task",
+            "async def f():\n    with suppress(asyncio.CancelledError):\n        await t\n": "suppress(Canc",
+            "with suppress(Exception):\n    run()\n": "suppress(Exception)",
+            'class S(E):\n    _attr_icon = "mdi:x"\n': "icons.json",
+            "async def async_remove_config_entry_device(h, entry, d):\n    entry.runtime_data\n": "unloaded entry",
+            "store = Store(hass, 1, 'x')\n": "async_remove_entry does not exist",
+            "entry.add_update_listener(f)\nself.async_update_reload_and_abort(entry)\n": "reloads twice",
+            "def broken(:\n": "not parsed",
+            'URL = "https://jsonplaceholder.typicode.com"\n': "leftover of the blueprint",
+        }.items():
+            with self.subTest(expected):
+                self.assert_only({f"{PACKAGE}/api.py": source}, expected)
+
+    def test_removal_hook_that_checks_the_state(self) -> None:
+        source = (
+            "async def async_remove_config_entry_device(h, entry, d):\n"
+            "    if entry.state is not ConfigEntryState.LOADED:\n        return True\n"
+            "    return entry.runtime_data\n"
+        )
+        self.assertEqual(self.audit(files={f"{PACKAGE}/api.py": source}), [])
+
+    def test_entry_title_in_the_diagnostics(self) -> None:
+        declaration = "TO_REDACT: frozenset[str] = frozenset({%s})\n"
+        usage = 'result = {"data": async_redact_data(data, TO_REDACT), "title": entry.title}\n'
+        exposed = {f"{PACKAGE}/diagnostics.py": declaration % '"host"' + usage}
+        self.assert_only(exposed, "account e-mail")
+        redacted = {f"{PACKAGE}/diagnostics.py": declaration % 'CONF_HOST, "title"' + usage}
+        self.assertEqual(self.audit(files=redacted), [])
+
+    def test_translations_nobody_uses_or_describes(self) -> None:
+        english = {
+            "config": {"step": {"user": {"data": {"host": "Host"}}}},
+            "exceptions": {"update_failed": {}, "gone": {}},
+        }
+        findings = self.audit(files={f"{PACKAGE}/translations/en.json": json.dumps(english)})
+        self.assertEqual(len(findings), 2, findings)
+        self.assertIn("no data_description for host", findings[0])
+        self.assertIn("exceptions.gone is not used", findings[1])
+
+    def test_unused_constant(self) -> None:
+        self.assert_only({f"{PACKAGE}/const.py": 'DOMAIN = "example"\nOLD = 1\n'}, "unused constant OLD")
+
+    def test_old_harness_and_voluptuous_on_a_new_home_assistant(self) -> None:
+        old = f'[dependency-groups]\ndev = ["homeassistant==2026.12.2", "{OLD_HARNESS}"]\n'
+        self.assert_only({"pyproject.toml": old}, "use pytest-homeassistant")
+        self.assert_only({f"{PACKAGE}/api.py": "import voluptuous\n"}, "migrate to probatio")
+
+    def test_old_harness_and_voluptuous_on_an_old_home_assistant(self) -> None:
+        old = f'[dependency-groups]\ndev = ["homeassistant==2026.9.2", "{OLD_HARNESS}"]\n'
+        self.assertEqual(self.audit(files={"pyproject.toml": old, f"{PACKAGE}/api.py": "import voluptuous\n"}), [])
+
+    def test_addresses_are_counted_and_never_printed(self) -> None:
+        findings = self.audit(files={"tests/test_api.py": 'A = "3C:22:FB:00:00:01"\nB = "192.168.1.9"\n'})
+        self.assertEqual(len(findings), 2, findings)
+        self.assertIn("tests/test_api.py:1: 1 lines with a MAC", findings[0])
+        self.assertNotIn("3C:22", "".join(findings))
+        self.assertNotIn("192.168.1.9", "".join(findings))
+
+    def test_repository_without_an_integration(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            self.assertEqual(len(audit_integration.audit(Path(directory))), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

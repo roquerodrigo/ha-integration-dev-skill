@@ -4,8 +4,8 @@ Claude Code **plugin marketplace repo**, not an application. It ships one
 plugin (`ha-integration-dev`) containing one skill of the same name. The
 skill teaches Claude the conventions for building Home Assistant custom
 integrations, their companion Python SDKs, and Lovelace custom cards. There
-is no source code to compile or run here — the deliverable is Markdown +
-JSON that Claude Code loads at skill-invocation time.
+is no application here — the deliverable is Markdown + JSON that Claude Code
+loads at skill-invocation time, plus one audit script the skill runs.
 
 ## Skill activation
 
@@ -16,15 +16,21 @@ is what Claude Code's skill matcher scans to decide when to auto-load this
 skill — keep it specific (trigger repo shapes, keywords) since that text, not
 the body, drives activation.
 
-## There is nothing to build/lint/test
+## Checking a change
 
-This repo has no `package.json` and no Python project. The workflows are
-`.github/workflows/auto-assign.yml` (issue/PR triage, delegated to
-`roquerodrigo/workflows`), `.github/workflows/commit-lint.yml` (fails a PR
-unless every commit is a Conventional Commit, delegated to
-`roquerodrigo/workflows`) and `.github/workflows/release.yml` (Release
-Autopilot) — there is no build/lint/test job for the content. "Verifying" a
-change means:
+The only code is `scripts/audit_integration.py` of the skill, standard library
+only, and its test:
+
+```sh
+python3 tests/test_audit_integration.py
+```
+
+`.github/workflows/check.yml` runs it on every pull request. The other
+workflows are `auto-assign.yml` (issue/PR triage), `commit-lint.yml`
+(Conventional Commits), both delegated to `roquerodrigo/workflows`, and
+`release.yml` (Release Autopilot).
+
+For the Markdown, "verifying" a change means:
 
 1. Read the edited Markdown/JSON back and check it's internally consistent
    (cross-references between `SKILL.md` and `references/*.md` still resolve,
@@ -33,7 +39,8 @@ change means:
    integration repo (e.g. a repo with `custom_components/<domain>/`) and
    confirm the skill still triggers and reads sensibly.
 
-Do not go looking for a lint/test command — there isn't one.
+**A rule a script can check goes in the audit**, with a test, and the prose
+only explains why. Prose is for what needs judgement.
 
 ## Versioning: Release Autopilot owns it
 
