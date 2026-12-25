@@ -105,6 +105,9 @@ This is the harness of Home Assistant 2026.11 and later. How it differs from
 the previous one, `pytest-homeassistant-custom-component`, is in
 [maintenance.md](./maintenance.md).
 
+Import something from the integration at the top of `conftest.py`. Without it, a
+test file run alone may fail with `Integration not found`.
+
 `fail_on_deprecated_usage` turns every deprecation or misuse that Home
 Assistant reports into a failure, so it is found here and not on the release
 that removes the API.
@@ -123,9 +126,23 @@ that removes the API.
   `TimeoutError("timed out")`), and never make a method raise when the real one
   swallows the error and returns. Otherwise the test passes over the bug.
 
+## Check that the test can fail
+
+A new test is worth something only if it fails without the code it covers: undo
+that line, see it fail, put it back. The ones that most often survive are:
+
+- the polling interval (assert its value, not that one poll happened);
+- the timeout (use a request that never answers, not an injected
+  `TimeoutError`) and the status threshold (test a 404, not only a 503);
+- what runs before the first refresh (set up with the upstream offline);
+- the listener removed on unload, and the set of already known items.
+
 ## Failure paths every integration tests
 
 - The poll **after** a failed one recovers without a reload.
+- Diagnostics of an entry whose setup failed.
+- The coordinator built outside of a setup, to prove that it passes
+  `config_entry`: inside one, Home Assistant fills it in from the context.
 - A malformed payload, a missing field and an empty list on the first refresh.
 - A timeout during a token renewal keeps the refresh token.
 - Every entity command when the client fails: a translated

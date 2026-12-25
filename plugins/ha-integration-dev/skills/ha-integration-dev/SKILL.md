@@ -157,6 +157,11 @@ and template leftovers" there).
 Read `references/new-integration.md` for the step-by-step checklist to fork a
 blueprint into a new integration (including the private-repository variant).
 
+## Migrating an existing integration
+
+Read `references/migration.md` before restructuring an integration that is
+already in use: what must stay the same for its users, and the order of work.
+
 ## Documentation
 
 Read `references/documentation.md` before writing or reviewing a README,

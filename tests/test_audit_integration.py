@@ -95,6 +95,7 @@ class AuditTest(unittest.TestCase):
             "async def async_remove_config_entry_device(h, entry, d):\n    entry.runtime_data\n": "unloaded entry",
             "store = Store(hass, 1, 'x')\n": "async_remove_entry does not exist",
             "entry.add_update_listener(f)\nself.async_update_reload_and_abort(entry)\n": "reloads twice",
+            "await self.async_set_unique_id(DOMAIN)\n": "use single_config_entry",
             "def broken(:\n": "not parsed",
             'URL = "https://jsonplaceholder.typicode.com"\n': "leftover of the blueprint",
         }.items():
@@ -149,6 +150,10 @@ class AuditTest(unittest.TestCase):
         self.assert_only(exposed, "account e-mail")
         redacted = {f"{PACKAGE}/diagnostics.py": declaration % 'CONF_HOST, "title"' + usage}
         self.assertEqual(self.audit(files=redacted), [])
+
+    def test_diagnostics_of_an_entry_that_is_not_loaded(self) -> None:
+        source = "data = entry.runtime_data.coordinator.data\n"
+        self.assert_only({f"{PACKAGE}/diagnostics.py": source}, "without checking that the entry is loaded")
 
     def test_translations_nobody_uses_or_describes(self) -> None:
         english = {
