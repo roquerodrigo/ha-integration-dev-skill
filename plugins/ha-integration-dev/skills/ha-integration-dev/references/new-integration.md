@@ -220,13 +220,10 @@ In `models/`, one class per file (see "Models" in
 - `<concept>/`: the frozen dataclasses the coordinator returns, with a parser
   for each in `api/parsers/`
 
-**Narrowing `coordinator.data`:** the generic types `coordinator.data` as the
-payload type (non-`Optional`), but it is `None` until the first successful
-refresh. In the base entity's `available` / accessor properties, assign it to a
-local annotated `<NewDomain>Payload | None` and guard `is None` before indexing.
-Without the annotation, `strict` mypy flags the `is None` branch as
-`unreachable`; with it, the guard type-checks and entities don't crash on the
-pre-refresh tick.
+**`coordinator.data` needs no guard** in entities created after
+`await coordinator.async_config_entry_first_refresh()`. Only when the entities
+exist before the first success (the local-push variant), assign it to a local
+annotated `<NewDomain>Payload | None` and check `is None`.
 
 ## Step 9: Implement the coordinator
 

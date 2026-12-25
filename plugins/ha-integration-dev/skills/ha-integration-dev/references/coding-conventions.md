@@ -125,8 +125,7 @@ class <Domain>ModeSensor(<Domain>Entity, SensorEntity):
     @property
     def native_value(self) -> str | None:
         """Return the mode the device last reported."""
-        status: <Domain>Status | None = self.coordinator.data
-        return None if status is None else status.mode
+        return self.coordinator.data.mode
 ```
 
 - **Always constants**: `translation_key`, `icon`, `device_class`, `state_class`, units,

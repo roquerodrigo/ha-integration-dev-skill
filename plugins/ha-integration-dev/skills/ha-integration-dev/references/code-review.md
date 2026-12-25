@@ -154,11 +154,11 @@ See "Authentication and sessions" in [architecture.md](./architecture.md).
 - Rarely-useful entities set `_attr_entity_registry_enabled_default = False`.
 - No explicit `_attr_should_poll = False` — already inherited from
   `CoordinatorEntity`.
-- Accessors that read `coordinator.data` narrow it through a local
-  `<Domain>Payload | None` and guard `is None` (it is `None` before the first
-  refresh, despite the non-`Optional` generic). Flag direct
-  `self.coordinator.data["..."]` indexing with no guard, and flag a guard
-  written without the `| None` annotation (strict mypy marks it `unreachable`).
+- Entities created after `await async_config_entry_first_refresh()` read
+  `coordinator.data` with no guard: it is never `None` there. Only an
+  integration that sets its entities up before the first success (the local-push
+  variant) narrows it through a local `<Domain>Payload | None`; without that
+  annotation, strict mypy marks the guard `unreachable`.
 - Member order inside the class: `_attr_*` constants → `__init__` (if any)
   → `@property`s → HA lifecycle coroutines (`async_added_to_hass`, ...)
   → other public methods → private methods.
