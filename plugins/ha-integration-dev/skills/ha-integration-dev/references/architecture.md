@@ -144,9 +144,18 @@ type <Domain>ConfigEntry = ConfigEntry[<Domain>Data]
   translated message like any other (see "Setup failures").
 - Pass `config_entry=entry` to `super().__init__`, always.
 - **Never delete devices or entities based on the first refresh or on an empty
-  payload.** Upstreams return an empty list for a valid session now and then,
-  and the deletion takes the user's names, areas and history with it. Require
-  the item to be missing from several successful polls.
+  payload.** Upstreams return an empty list for a valid session now and then.
+  An item leaves after being absent from every answer for a whole grace period:
+  - On the first refresh there is no previous data, so start from what the
+    registries already hold (the codes come in through the constructor, from
+    `__init__.py`). An item known there and not listed yet is *unconfirmed*: its
+    entities are unavailable, and its return is not announced as new.
+  - Only time covered by answers counts. An outage proves nothing about anyone.
+  - Unconfirmed items are part of the payload: with `always_update=False`,
+    listeners do not run when only something outside of it changes, and the
+    removal would never happen.
+  - A total, a next date or a card that depends on an unconfirmed item is
+    unknown, not a 0 that looks real.
 
 ### Multiple coordinators
 

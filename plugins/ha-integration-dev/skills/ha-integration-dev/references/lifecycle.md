@@ -91,6 +91,8 @@ of them shows up in a happy-path test.
 - One-shot data on the coordinator ("changes since the last refresh") is
   cleared at the start of `_async_update_data`, so a failed refresh does not
   announce the same change twice.
+- An event entity that comes back from `unavailable` writes the recovered state
+  before it triggers, or automations with `not_from: unavailable` miss the event.
 - The first read of a history or an event log only records where it stands; it
   never fires events. Finish reading every page before calling it seeded.
 
