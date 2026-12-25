@@ -32,8 +32,8 @@ CLEAN = {
         }
     ),
     f"{PACKAGE}/const.py": 'DOMAIN = "example"\n',
-    f"{PACKAGE}/sensor.py": "from .const import DOMAIN\nPARALLEL_UPDATES = 0\n",
-    f"{PACKAGE}/coordinator.py": (
+    f"{PACKAGE}/sensor/__init__.py": "from ..const import DOMAIN\nPARALLEL_UPDATES = 0\n",
+    f"{PACKAGE}/coordinators/status_coordinator.py": (
         "class C(B):\n"
         "    def __init__(self, hass, entry):\n"
         "        super().__init__(hass, config_entry=entry, always_update=False)\n"
@@ -41,6 +41,7 @@ CLEAN = {
         '        raise UpdateFailed(translation_domain="example", translation_key="update_failed")\n'
     ),
     "pyproject.toml": '[dependency-groups]\ndev = ["homeassistant==2026.12.2", "pytest-homeassistant==2026.12.2"]\n',
+    "hacs.json": '{"homeassistant": "2026.12.2"}',
     "tests/conftest.py": 'MAC = "02:00:00:00:00:01"\nHOST = "192.0.2.1"\n',
 }
 
@@ -82,7 +83,7 @@ class AuditTest(unittest.TestCase):
             "class C(B):\n    def __init__(self, hass):\n        super().__init__(hass, always_update=False)\n"
             'KEY = "update_failed"\n'
         )
-        self.assert_only({f"{PACKAGE}/coordinator.py": source}, "coordinator without config_entry")
+        self.assert_only({f"{PACKAGE}/coordinators/status_coordinator.py": source}, "coordinator without config_entry")
 
     def test_snippets_with_one_deviation(self) -> None:
         for source, expected in {
@@ -98,7 +99,40 @@ class AuditTest(unittest.TestCase):
             'URL = "https://jsonplaceholder.typicode.com"\n': "leftover of the blueprint",
         }.items():
             with self.subTest(expected):
-                self.assert_only({f"{PACKAGE}/api.py": source}, expected)
+                self.assert_only({f"{PACKAGE}/api/client.py": source}, expected)
+
+    def test_structure_with_one_deviation(self) -> None:
+        dataclass = "@dataclass(frozen=True, slots=True)\nclass Status:\n    running: bool\n"
+        for source, expected in {
+            "class A:\n    pass\nclass _B:\n    pass\n": "2 classes in one file",
+            "from __future__ import annotations\n": "is redundant",
+            dataclass.replace(", slots=True", ""): "Status is not a frozen dataclass with slots",
+            dataclass
+            + "    @classmethod\n    def from_api(cls, data):\n        return cls(data)\n": "move it to a parser",
+            "class S(E):\n    def __init__(self):\n        self._attr_is_on = None\n": "private field and a property",
+            "class S(E):\n    @property\n    def options(self):\n        return MODES\n": "options returns a constant",
+        }.items():
+            with self.subTest(expected):
+                self.assert_only({f"{PACKAGE}/models/status.py": source}, expected)
+
+    def test_a_clean_model_and_a_computed_property(self) -> None:
+        source = (
+            "@dataclass(frozen=True, slots=True)\nclass Status:\n    flow: float\n"
+            '    @property\n    def is_flowing(self):\n        """Tell whether water moves."""\n        return self.flow > 0\n'
+        )
+        self.assertEqual(self.audit(files={f"{PACKAGE}/models/status.py": source}), [])
+
+    def test_modules_at_the_root(self) -> None:
+        self.assert_only({f"{PACKAGE}/helpers.py": "x = 1\n"}, "helpers.py: module at the root")
+        self.assert_only({f"{PACKAGE}/switch.py": "PARALLEL_UPDATES = 1\n"}, "switch.py: platform in a single file")
+        self.assertEqual(self.audit(files={f"{PACKAGE}/repairs.py": "x = 1\n"}), [])
+
+    def test_home_assistant_versions_that_differ(self) -> None:
+        self.assert_only({"hacs.json": '{"homeassistant": "2026.8.0"}'}, "minimum Home Assistant 2026.8.0")
+        harness = (
+            '[dependency-groups]\ndev = ["homeassistant==2026.12.2", "pytest-homeassistant[bluetooth]==2026.12.1"]\n'
+        )
+        self.assert_only({"pyproject.toml": harness}, "pytest-homeassistant 2026.12.1")
 
     def test_removal_hook_that_checks_the_state(self) -> None:
         source = (
@@ -106,7 +140,7 @@ class AuditTest(unittest.TestCase):
             "    if entry.state is not ConfigEntryState.LOADED:\n        return True\n"
             "    return entry.runtime_data\n"
         )
-        self.assertEqual(self.audit(files={f"{PACKAGE}/api.py": source}), [])
+        self.assertEqual(self.audit(files={f"{PACKAGE}/api/client.py": source}), [])
 
     def test_entry_title_in_the_diagnostics(self) -> None:
         declaration = "TO_REDACT: frozenset[str] = frozenset({%s})\n"
@@ -132,11 +166,16 @@ class AuditTest(unittest.TestCase):
     def test_old_harness_and_voluptuous_on_a_new_home_assistant(self) -> None:
         old = f'[dependency-groups]\ndev = ["homeassistant==2026.12.2", "{OLD_HARNESS}"]\n'
         self.assert_only({"pyproject.toml": old}, "use pytest-homeassistant")
-        self.assert_only({f"{PACKAGE}/api.py": "import voluptuous\n"}, "migrate to probatio")
+        self.assert_only({f"{PACKAGE}/api/client.py": "import voluptuous\n"}, "migrate to probatio")
 
     def test_old_harness_and_voluptuous_on_an_old_home_assistant(self) -> None:
         old = f'[dependency-groups]\ndev = ["homeassistant==2026.9.2", "{OLD_HARNESS}"]\n'
-        self.assertEqual(self.audit(files={"pyproject.toml": old, f"{PACKAGE}/api.py": "import voluptuous\n"}), [])
+        files = {
+            "pyproject.toml": old,
+            "hacs.json": '{"homeassistant": "2026.9.2"}',
+            f"{PACKAGE}/api/client.py": "import voluptuous\n",
+        }
+        self.assertEqual(self.audit(files=files), [])
 
     def test_addresses_are_counted_and_never_printed(self) -> None:
         findings = self.audit(files={"tests/test_api.py": 'A = "3C:22:FB:00:00:01"\nB = "192.168.1.9"\n'})

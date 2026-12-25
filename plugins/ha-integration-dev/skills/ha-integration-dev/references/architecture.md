@@ -2,115 +2,116 @@
 
 ## File organisation
 
-All integrations live under `custom_components/<domain>/`. The full possible
-layout (legend: **required**, *conditional*, _optional_):
+All integrations live under `custom_components/<domain>/`. **The root holds only
+the modules Home Assistant looks up by name, plus `const.py`.** Everything else
+lives in a package named after its concept.
 
 ```
 custom_components/<domain>/
-├── __init__.py              # required — setup, unload and removal hooks only
-├── const.py                 # required — DOMAIN, LOGGER, ATTRIBUTION, defaults
-├── data/                    # required — one TypedDict/dataclass per file, type aliases in __init__.py
-│   ├── __init__.py          #   re-exports + type aliases (ConfigEntry, JsonPrimitive, etc.)
-│   └── <type_name>.py       #   one file per TypedDict or dataclass
-├── entity.py                # required — base entity (CoordinatorEntity subclass when polling)
-├── coordinator.py           # standard for polling — DataUpdateCoordinator[PayloadType]
-├── <purpose>_coordinator.py # *conditional — when polling cadences differ (e.g. map_coordinator.py)
-├── api.py                   # standard for polling — SDK wrapper / HTTP client
-│                            #   OR api/ package (client.py + errors.py + responses.py + ...)
-├── <subsystem>/             # *conditional — auxiliary SDK-like subpackages
-│                            #   (e.g. cloud/, bluetooth/) with own client + errors + types
-├── config_flow.py           # required — user, reauth, reauth_confirm, reconfigure steps
-├── options_flow.py          # *conditional — only when there are user-tunable options
-├── diagnostics.py           # *conditional — add when the entry holds data worth dumping/redacting
-├── repairs.py               # *conditional — only when registering repair issues
-├── trigger.py, triggers.yaml      # *conditional — integration-provided automation triggers
-├── condition.py, conditions.yaml  # *conditional — integration-provided automation conditions
-├── icons.json               # _optional — custom MDI icons per entity
-├── manifest.json            # required
-├── exceptions/              # *conditional — central exception package:
-│   ├── __init__.py          #   re-exports
-│   ├── api_client_error.py  #   one file per exception
-│   ├── api_client_authentication_error.py
-│   └── api_client_communication_error.py
-│                            #   OR per-subsystem errors files (api/errors.py, cloud/errors.py)
-│                            #   when the integration has multiple subpackages
-├── translations/
-│   ├── en.json              # required
-│   └── <locale>.json        # _optional — one per additional locale
-├── brand/                   # required — icon.png, logo.png (+ @2x), icon.svg — always shipped in-repo
-└── <platform>/              # *conditional — one directory per platform when >1 entity
-    ├── __init__.py          # async_setup_entry only
-    └── <entity_name>.py     # one file per entity class
+├── __init__.py          # setup, unload and removal hooks only
+├── config_flow.py       # the flow handler
+├── const.py             # DOMAIN, LOGGER, ATTRIBUTION, defaults
+├── diagnostics.py       # when the entry holds data worth dumping
+├── repairs.py           # only when it creates fixable issues
+├── trigger.py, condition.py, media_source.py, ...   # other modules HA looks up
+├── manifest.json, icons.json, services.yaml, translations/, brand/
+│
+├── api/
+│   ├── client.py            # SDK wrapper or HTTP client
+│   ├── parsers/             # payload → model, one parser per file
+│   └── exceptions/          # one exception per file
+├── coordinators/            # one coordinator per file
+├── entities/                # base entities
+├── flows/                   # options_flow.py, one schema builder per file
+├── models/                  # dataclasses and TypedDicts, grouped by concept
+│   ├── config/              #   config_data.py, options_data.py
+│   ├── diagnostics/         #   what diagnostics.py returns
+│   ├── json_types.py        #   JsonPrimitive, JsonValue, JsonObject
+│   ├── runtime_data.py      #   <Domain>Data and the ConfigEntry alias
+│   └── <concept>/           #   the models of the domain
+├── services/                # one handler per action
+├── storage/                 # one Store per file
+├── <concept>/               # any other subject: connection/, credentials/
+└── <platform>/              # sensor/, switch/, ...
+    ├── __init__.py          #   PARALLEL_UPDATES and async_setup_entry
+    └── <entity_name>.py     #   one entity per file
 ```
 
-When a platform has a single entity (e.g. `switch.py`, `number.py`), a flat
-file is fine. When it has multiple entities (e.g. `sensor/temperature.py`,
-`sensor/battery.py`), group them into a package directory with `__init__.py`
-containing only `async_setup_entry`.
-
-## Layout variants
-
-The skeleton above lists **all** files an integration might have — most repos
-do not have every one. The variants worth knowing:
-
-- **`api.py` vs `api/` package.** A flat `api.py` works when the client is
-  one class with a handful of helpers. Split into `api/client.py` +
-  `api/errors.py` (+ `api/responses.py`, ...) the moment there are multiple
-  top-level classes — same "one class per file" rule that applies to
-  platforms.
-- **Auxiliary `<subsystem>/` packages.** Integrations that talk to more than
-  one protocol or cloud (e.g. local LAN + vendor cloud for map decoding)
-  isolate each in its own subpackage with its own `client.py` and
-  `errors.py`. Keeps blast radius small per subsystem.
-- **Central `exceptions/` vs per-subsystem errors files.** Both layouts are
-  valid:
-  - Central: every error lives in `exceptions/<error>.py`, re-exported from
-    `exceptions/__init__.py`. Good for single-API integrations.
-  - Per-subsystem: each subpackage owns its own `errors.py`
-    (`api/errors.py`, `cloud/errors.py`). Good when subsystems have
-    genuinely distinct failure modes.
-  Pick one per integration and stick with it.
+- **A folder exists when it has content.** The tree is where things go, not a
+  list to fill in: an integration without actions has no `services/`.
+- **A platform is always a package**, even with a single entity.
+- **Group by concept, then by kind.** Files that share a subject go together
+  (`credentials/store.py`, `credentials/resolver.py`), and a package that starts
+  to mix two subjects is split into subpackages. The names inside do not repeat
+  the package: `credentials/store.py`, not `credentials/credential_store.py`.
+- A second protocol or cloud is its own package next to `api/`
+  (`cloud/client.py`, `cloud/exceptions/`), when there is no companion SDK to
+  hold it.
+- `__init__.py` of a package only re-exports what the outside uses. Outside
+  code imports from the package, not from the file in it.
+- Files Home Assistant looks up (`config_flow.py`, `diagnostics.py`, the
+  platforms) stay thin: they connect, and the logic lives in the packages.
 
 ## One class per file
 
-Every file contains one top-level class — this includes TypedDicts and
-dataclasses, which each get their own file under `data/` (a package with an
-`__init__.py` re-exporting the public symbols). `type` aliases live in
-`data/__init__.py` alongside the re-exports. Helper functions may live
-alongside the single class that uses them (e.g. `_verify_response_or_raise`
-in `api.py`).
+Every file holds **one** top-level class, with no exceptions: entities, models,
+TypedDicts, enums, exceptions, stores, errors used by a single module. A
+function lives in the file of the class that uses it, or in a file named after
+what it does. `type` aliases live next to the model they describe, and the JSON
+ones in `models/json_types.py`.
 
-This is a **blueprint invariant**, like `unique_id`-as-property: a legacy
-repo carrying a flat multi-class `data.py` is drift to migrate when you touch
-that area — not a repo-style override, even if the repo's own `CODE_STYLE.md`
-predates the rule.
+This is a **blueprint invariant**: a flat `data.py`, or a module stacking
+several classes, is migration debt to pay when you touch that area, even if the
+repo's own `CODE_STYLE.md` predates the rule.
 
-Two deliberate relaxations (see coding-conventions.md): a TypedDict or `type`
-alias with a single consumer may live in that consuming module, and leaf
-dataclasses decomposing one payload may share a module — don't force dozens
-of micro-files for one response shape.
+## Models
+
+- **A model is a clean value**: fields, and at most properties that only read
+  those fields.
+
+  ```python
+  @dataclass(frozen=True, slots=True)
+  class PumpStatus:
+      """State the pump reported."""
+
+      running: bool | None
+      flow_l_min: float | None
+
+      @property
+      def is_flowing(self) -> bool:
+          """Whether water is moving through the pump."""
+          return bool(self.flow_l_min)
+  ```
+
+- **No conversion inside the model**: no `from_api`, `from_json` or `to_dict`.
+  A parser in `api/parsers/` turns the payload into the model and is the only
+  place that knows the names and the quirks of the upstream.
+- **No I/O, no Home Assistant and no other model's data** in it either.
+- `@dataclass(frozen=True, slots=True)` for everything the code passes around,
+  the coordinator payload included. The runtime data is the same.
+- `TypedDict` only for what really is JSON: `entry.data`, the options, the
+  diagnostics and a raw response a parser reads.
 
 ## Runtime data
 
-All integration state lives on `entry.runtime_data: <Domain>Data`, a
-`@dataclass` defined in `data/runtime.py` (re-exported from
-`data/__init__.py`). Never use `hass.data[DOMAIN]`. The
-`runtime_data` is automatically discarded on unload.
+All integration state lives on `entry.runtime_data: <Domain>Data`, defined in
+`models/runtime_data.py`. Never use `hass.data[DOMAIN]`. The `runtime_data` is
+automatically discarded on unload.
 
 ```python
-type <Domain>ConfigEntry = ConfigEntry[<Domain>Data]
-
-@dataclass
+@dataclass(frozen=True, slots=True)
 class <Domain>Data:
     client: <Domain>ApiClient
     coordinator: <Domain>DataUpdateCoordinator
-    integration: Integration
+
+
+type <Domain>ConfigEntry = ConfigEntry[<Domain>Data]
 ```
 
 ## Coordinator
 
-- Typed as `DataUpdateCoordinator[PayloadType]` where PayloadType is a
-  TypedDict or dataclass.
+- Typed as `DataUpdateCoordinator[PayloadType]` where PayloadType is a frozen
+  dataclass, or a mapping of them.
 - `_async_update_data()` returns the typed payload.
 - Use `await coordinator.async_config_entry_first_refresh()` during setup
   (not `async_refresh()`). A failed first refresh raises `ConfigEntryNotReady`.
@@ -147,8 +148,8 @@ Use more than one coordinator when different parts of the device need
 **different polling cadences** (e.g. fast state poll + slow / on-demand
 heavy fetch like a cleaning map). Each one:
 
-- Lives in its own file: `coordinator.py` for the primary one,
-  `<purpose>_coordinator.py` (e.g. `map_coordinator.py`) for the others.
+- Lives in its own file under `coordinators/`, named after its purpose
+  (`status_coordinator.py`, `map_coordinator.py`).
 - Has its own `PayloadType` and its own `update_interval`.
 - Is held in `runtime_data` as a separate field
   (`coordinator`, `map_coordinator`, ...).
@@ -182,9 +183,9 @@ cannot report state at all. Three recurring variants, all legitimate:
   report state; entities set `_attr_assumed_state = True` and keep an
   optimistic local state updated on each command sent. There may be no
   coordinator and no API client at all — a thin encoder plus the transport
-  service is the whole integration. Since the entity state is mutable and
-  locally owned, mutable `_attr_*` assigned in `__init__` is the accepted
-  form here (see coding-conventions.md).
+  service is the whole integration. The state the entity owns is a private
+  field read by a property, like any other (see "Properties and `__init__`" in
+  coding-conventions.md).
 
 What stays mandatory in every variant: config flow, typed payloads,
 `entry.runtime_data`, translations, and the error-mapping boundary.
@@ -318,7 +319,7 @@ the integration back to the password. Persist the session tokens:
 
 ## Options flow
 
-One class per file (`options_flow.py`), extending **`OptionsFlowWithReload`**,
+`flows/options_flow.py`, extending **`OptionsFlowWithReload`**,
 which reloads the entry when the options change.
 
 **Never register `entry.add_update_listener(async_reload_entry)`.** The listener
@@ -475,9 +476,8 @@ For history the upstream publishes late (energy, gas, water), import with
   └── <Domain>ApiClientCommunicationError
 ```
 
-One file per exception class — either centrally under `exceptions/` (re-exported
-from `exceptions/__init__.py`) or per-subsystem at `<subsystem>/errors.py`
-(see "Layout variants" above). The API client wraps upstream SDK/library
+One file per exception class, under `exceptions/` of the package that raises it.
+The API client wraps upstream SDK/library
 exceptions at the boundary — nothing above catches raw upstream exceptions.
 
 - **Parsing is inside the boundary.** A `KeyError`, `TypeError`, `ValueError`

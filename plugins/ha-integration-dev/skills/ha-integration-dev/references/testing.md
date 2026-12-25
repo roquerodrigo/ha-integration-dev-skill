@@ -8,19 +8,30 @@ Tests live in `tests/`, mirroring the production layout:
 tests/
 ├── conftest.py              # shared fixtures
 ├── __init__.py
-├── test_init.py             # setup/unload/reload entry
+├── test_init.py             # setup, unload, removal hooks
 ├── test_config_flow.py      # user/reauth/reconfigure flows
-├── test_options_flow.py     # options flow
-├── test_coordinator.py      # data update, error mapping
-├── test_api.py              # API client, exception mapping
-├── test_entity.py           # base entity class
-├── test_sensor.py           # one file per platform
-├── test_binary_sensor.py
-├── test_switch.py
-├── test_button.py
 ├── test_diagnostics.py      # redaction, payload shape
 ├── test_repairs.py          # only if repairs.py exists (issue registry)
-└── test_translations.py     # locale key parity + no-empty-values
+├── test_translations.py     # locale key parity + no-empty-values
+├── test_versions.py         # one Home Assistant version everywhere
+├── api/
+│   ├── test_client.py       # requests, exception mapping
+│   └── parsers/             # one test file per parser
+├── coordinators/            # data update, error mapping
+├── entities/                # base entity classes
+├── flows/                   # options flow
+└── sensor/, switch/, ...    # one test file per entity
+```
+
+`test_versions.py` keeps the Home Assistant version in one piece:
+
+```python
+def test_home_assistant_version_is_the_same_everywhere() -> None:
+    pyproject = tomllib.loads(Path("pyproject.toml").read_text(encoding="utf-8"))
+    minimum = json.loads(Path("hacs.json").read_text(encoding="utf-8"))["homeassistant"]
+    development = pyproject["dependency-groups"]["dev"]
+    assert f"homeassistant=={minimum}" in development
+    assert f"pytest-homeassistant[bluetooth]=={minimum}" in development
 ```
 
 ## Coverage gate
@@ -40,8 +51,6 @@ Enforce a minimum coverage via `pyproject.toml` (`--cov-fail-under=N`).
 ## conftest.py pattern
 
 ```python
-from __future__ import annotations
-
 import copy
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, patch

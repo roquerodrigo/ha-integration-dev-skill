@@ -26,6 +26,7 @@ Some rules assume core infrastructure. Apply their intent instead:
 | Rule | In a custom integration |
 | --- | --- |
 | `brands` | Brand images ship in `custom_components/<domain>/brand/` (see "HACS requirements" in [architecture.md](./architecture.md)); there is nothing to submit to `home-assistant/brands`. |
+| `common-modules` | The coordinators live in `coordinators/` and the base entities in `entities/` (see "File organisation" in [architecture.md](./architecture.md)). |
 | `docs-*` | The documentation is the repo README, not a page on home-assistant.io. |
 | `integration-owner` | `codeowners` in `manifest.json` names the maintainer. |
 | `dependency-transparency` | The SDK is on PyPI and built and published from public CI (see [sdk.md](./sdk.md)). |

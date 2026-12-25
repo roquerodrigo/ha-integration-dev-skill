@@ -77,7 +77,18 @@ Read the SDK's changelog and remove what the new version makes obsolete:
 workarounds, broad `except` clauses for errors it now wraps, and the comments
 that justify them.
 
-## Paired Home Assistant dependency bump
+## Home Assistant version
+
+**Every integration runs on the latest stable Home Assistant**, in three places
+that always hold the same version:
+
+- `homeassistant==` in the `dev` group of `pyproject.toml`;
+- `pytest-homeassistant[bluetooth]==`, the harness;
+- `homeassistant` in `hacs.json`, the minimum the user needs.
+
+A test keeps the three equal. **Before any other change, check PyPI for the
+latest version and bump first**, in a commit of its own. Never add code that
+supports an older release.
 
 `homeassistant` and its test harness move **together** — each release of the
 harness targets one specific HA version. Bumping one without the other
@@ -91,7 +102,7 @@ different HA than the one pinned.
 
 Moving from the old harness to the new one, in the same PR as the bump:
 
-- swap the dependency, and pin `pytest-cov`, which the new one doesn't bring;
+- swap the dependency, **with its `bluetooth` extra**, and pin `pytest-cov`, which the new one doesn't bring;
 - change the imports `pytest_homeassistant_custom_component.*` →
   `pytest_homeassistant.*`;
 - drop `pytest_plugins` (it loads through an entry point) and the
@@ -105,35 +116,35 @@ Bumping past 2026.10 also needs the changes in "Schemas"
 ([coding-conventions.md](./coding-conventions.md)) and "Devices with parts"
 ([architecture.md](./architecture.md)).
 
+The harness patches `habluetooth` for every test, but only the extra pins the
+version it was built for. Without it, a new lock resolves the latest release and
+every test fails with `does not have the attribute 'recover_adapter'`.
+
 Procedure:
 
-1. Pick the target `homeassistant` version.
-2. Pin the harness release built for it. For the old harness, check its
-   `requires_dist` metadata (PyPI JSON) for the matching `homeassistant==`.
-3. Bump both in the `dev` dependency group, run `uv sync`, and run the full
-   gate (new HA versions regularly add deprecation warnings and behaviour
-   changes the suite will surface).
-4. Raise the `homeassistant` floor in `hacs.json` **only** when the
-   integration now relies on an API the older HA lacks — the floor is a
-   user-facing compatibility promise, not a mirror of the dev pin. A repo that
-   ties the two together stops bumping the pin, or drops users for nothing.
+1. Take the latest stable `homeassistant` from PyPI, and confirm that
+   `pytest-homeassistant` has the same version. It may come out hours later.
+2. Set the three values, run `uv sync`, and run the full gate.
+3. Fix every deprecation the suite reports in the same PR.
 
-Because the pair moves by hand, `.github/dependabot.yml` ignores **both** in
-the `uv` ecosystem (and keeps both out of any catch-all group's
-`exclude-patterns`). Ignoring only `homeassistant` leaves Dependabot bumping
-the harness to a release built for a newer HA, which fails every run with
-`dependency_file_not_resolvable`:
+Dependabot proposes the pair in a group of its own, so both move in one PR,
+and the catch-all group leaves them out:
 
 ```yaml
-    ignore:
-      - dependency-name: "homeassistant"
-      - dependency-name: "pytest-homeassistant"
+    groups:
+      home-assistant:
+        patterns:
+          - "homeassistant"
+          - "pytest-homeassistant"
+      python-deps:
+        patterns:
+          - "*"
+        exclude-patterns:
+          - "homeassistant"
+          - "pytest-homeassistant"
 ```
 
-**Bump the pin at least at every second monthly release.** When you work on a
-repo whose pin is older than that, tell the user and offer the bump as a
-separate PR. The `homeassistant==` pin fixes a large set
-of transitive dependencies exactly (aiohttp, cryptography, ...), so a stale
-pin blocks Dependabot security updates across the whole lock — the
-characteristic symptom is Dependabot security jobs failing with
-`dependency_file_not_resolvable`.
+That PR fails on the test until `hacs.json` follows; push the new minimum to its
+branch. An old pin is not neutral: it fixes a large set of transitive
+dependencies (aiohttp, cryptography, ...), so it blocks the security updates of
+the whole lock.

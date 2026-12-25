@@ -14,7 +14,11 @@ src/<package_name>/          # src layout — the package is importable only
 │                            #   tests honest about packaging
 ├── __init__.py              # public surface re-exports
 ├── py.typed                 # PEP 561 marker — ships the type information
-└── ...                      # one class per file, same rules as integrations
+├── client.py                # the public client
+├── exceptions/              # one exception per file
+├── models/                  # clean frozen dataclasses, grouped by concept
+├── parsers/                 # payload → model
+└── <concept>/               # auth/, transport/, protocol/, crypto/
 tests/                       # network-free by default; hardware/network
                              #   suites are opt-in (marker or env var)
 pyproject.toml               # hatchling build backend
@@ -24,6 +28,10 @@ LICENSE                      # must exist — publishing "MIT" metadata without
 ```
 
 - Build backend: **hatchling**. Include `py.typed` so consumers get types.
+- One class per file, packages by concept and clean models, as in "One class
+  per file" and "Models" of [architecture.md](./architecture.md).
+- `requires-python = ">=3.14"`, the Python of the latest Home Assistant, with no
+  `from __future__ import annotations`.
 - mypy runs with **`strict = true`** — an SDK owns its whole type surface,
   so there is no framework boundary to relax for.
 - Set `readme` in `[project]` — without it the PyPI page renders empty.

@@ -119,7 +119,8 @@ signatures come from the docs instead of memory.
 
 ## Architecture
 
-Read `references/architecture.md` for the full data-flow, coordinator, config
+Read `references/architecture.md` for the package hierarchy, the rules for
+models, and the full data-flow, coordinator, config
 flow, and entity design patterns, and for authentication: prefer OAuth2, an
 API key or a persisted refresh token over the user's password at runtime.
 
@@ -176,9 +177,9 @@ local wheel validation before a release.
 
 Read `references/maintenance.md` for what happens after lint and tests pass:
 the branch-protection/PR/merge closing flow, validating on a live Home
-Assistant instance (with the integration's debug logging always on), and the
-paired `homeassistant` +
-`pytest-homeassistant-custom-component` dependency bump.
+Assistant instance (with the integration's debug logging always on), and
+keeping every integration on the latest Home Assistant, which comes before any
+other change.
 
 ## Lovelace custom cards
 

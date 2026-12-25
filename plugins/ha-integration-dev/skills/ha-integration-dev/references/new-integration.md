@@ -134,7 +134,7 @@ as the class prefix. Replace globally:
 ```json
 {
   "name": "<New Name>",
-  "homeassistant": "<min-ha-version>",
+  "homeassistant": "<latest-ha-version>",
   "hacs": "<min-hacs-version>"
 }
 ```
@@ -149,7 +149,7 @@ feed):
 {
   "name": "<New Name>",
   "country": ["BR"],
-  "homeassistant": "<min-ha-version>",
+  "homeassistant": "<latest-ha-version>",
   "hacs": "<min-hacs-version>"
 }
 ```
@@ -185,7 +185,7 @@ feed):
 
 ## Step 7: Implement the API client
 
-Replace the sample `api.py` with a wrapper around the real SDK. The wrapper
+Replace the sample `api/client.py` with a wrapper around the real SDK. The wrapper
 must:
 
 1. Map SDK exceptions to the custom exception hierarchy.
@@ -203,20 +203,22 @@ must:
    `obj._internal_dict.get(...)`. Private access needs a `# noqa: SLF001`,
    breaks on SDK upgrades, and is a review finding.
 6. **Don't carry dead data in the payload.** Every field you compute and put in
-   the coordinator payload / `ContainerData` TypedDict should be consumed by an
+   a model should be consumed by an
    entity, attribute, or diagnostic. A value that is computed, typed, and
    redacted but never surfaced is dead weight — either expose it (e.g. as an
    `extra_state_attributes` entry) or stop computing it.
 
 ## Step 8: Define data types
 
-In `data/` (a package — one class per file, see code-review.md):
-- `<NewDomain>ConfigData(TypedDict)` — what the config flow persists
-  (credentials, or just a host/socket path for an unauthenticated source)
-- `<NewDomain>OptionsData(TypedDict, total=False)` — from options flow
-- `<NewDomain>Data(@dataclass)` — runtime data (client, coordinator, integration)
-- `<NewDomain>ConfigEntry = ConfigEntry[<NewDomain>Data]`
-- Payload TypedDict(s) for coordinator return type
+In `models/`, one class per file (see "Models" in
+[architecture.md](./architecture.md)):
+- `config/config_data.py`: `<NewDomain>ConfigData(TypedDict)`, what the config
+  flow persists (credentials, or just a host for an unauthenticated source)
+- `config/options_data.py`: `<NewDomain>OptionsData(TypedDict, total=False)`
+- `runtime_data.py`: `<NewDomain>Data` (client and coordinator) and
+  `<NewDomain>ConfigEntry = ConfigEntry[<NewDomain>Data]`
+- `<concept>/`: the frozen dataclasses the coordinator returns, with a parser
+  for each in `api/parsers/`
 
 **Narrowing `coordinator.data`:** the generic types `coordinator.data` as the
 payload type (non-`Optional`), but it is `None` until the first successful
@@ -228,7 +230,7 @@ pre-refresh tick.
 
 ## Step 9: Implement the coordinator
 
-In `coordinator.py`:
+In `coordinators/<purpose>_coordinator.py`:
 - Set the return type: `DataUpdateCoordinator[PayloadType]`
 - Implement `_async_update_data()` → call API client, return typed payload
 - Map auth errors → `ConfigEntryAuthFailed`
@@ -265,8 +267,9 @@ counterpart. This step is a verification that nothing was missed.
 Mirror the production layout in `tests/`. Target 90% coverage. At minimum:
 - `test_init.py` — setup, unload, reload
 - `test_config_flow.py` — all flow steps and error paths
-- `test_coordinator.py` — data fetch and error mapping
-- `test_api.py` — exception translation
+- `coordinators/test_<purpose>_coordinator.py` — data fetch and error mapping
+- `api/test_client.py` and one file per parser — exception translation
+- `test_versions.py` — one Home Assistant version everywhere
 - One `test_<platform>.py` per platform
 - `test_translations.py` — locale key parity
 - `test_diagnostics.py` — redaction
