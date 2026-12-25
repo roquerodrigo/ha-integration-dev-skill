@@ -48,10 +48,10 @@ Banned: `typing.Any`, `object` as a value type, bare `dict` / `list` /
 `tuple` / `set`, `dict[str, Any]`, `Mapping[str, Any]`.
 
 Required:
-- `TypedDict` for known dict / JSON shapes (one per file under `data/`).
-- `@dataclass` for structured records (e.g. runtime data).
+- `@dataclass(frozen=True, slots=True)` for the models, and `TypedDict` only for
+  what really is JSON (see "Models" in `architecture.md`).
 - Named `type` aliases for recursive / shared shapes: `JsonPrimitive`,
-  `JsonValue`, `JsonObject` in `data/__init__.py`.
+  `JsonValue`, `JsonObject` in `models/json_types.py`.
 - `frozenset[str]` / `tuple[str, ...]` for fixed string collections.
 - `cast("TypedDictName", value)` at HA framework boundaries that hand us a
   permissive type (e.g. `entry.data` → `MappingProxyType[str, Any]`).
@@ -71,34 +71,16 @@ a one-line comment.
 
 ## File organisation
 
-See `architecture.md` for the full layout. The three load-bearing rules:
+The layout, the packages and the rules for models are in
+[architecture.md](./architecture.md). The three load-bearing rules:
 
-- **One class per file.** TypedDicts and dataclasses each get their own file
-  under `data/` (a package with `__init__.py` re-exporting public symbols).
-  `type` aliases live in `data/__init__.py`. Helper functions may live
-  alongside the single class that uses them (e.g. `_verify_response` next to
-  the API client in `api.py`). Like the `unique_id` invariant below, this is
-  a **blueprint invariant**: a legacy flat multi-class `data.py` is migration
-  debt — migrate it when you touch that area, even if the repo's
-  `CODE_STYLE.md` predates the rule. Two deliberate relaxations:
-  - A TypedDict or `type` alias used by a **single module** may live in that
-    consuming module instead of `data/` — promoting it to `data/` happens
-    when a second consumer appears.
-  - **Leaf dataclasses that decompose one payload** (e.g. the sub-records of
-    a single API response) may cohabit one module — splitting a
-    seven-dataclass response shape into seven files adds navigation cost,
-    not clarity.
+- **One class per file, with no exceptions**, grouped in packages by concept.
+- **Models are clean**: frozen dataclasses with fields and properties that only
+  read them. Conversion lives in `api/parsers/`.
 - **One entity per class.** Never share a generic class parametrised by an
   `EntityDescription` subclass with callable fields like `value_fn` or
   `action_fn`. Encode behaviour directly via `@property` and class-level
   `_attr_*` constants.
-- **Same-subject classes group into a package.** A platform with a single
-  entity stays as a flat file (e.g. `switch.py`). A platform with multiple
-  entities becomes a package: `sensor/__init__.py` containing only
-  `async_setup_entry`, plus one file per entity
-  (`sensor/temperature.py`, `sensor/battery.py`, ...). The same applies to
-  any other group of related classes — split into a package, never stack
-  them in one module.
 
 ## Constants
 
@@ -124,34 +106,59 @@ Within an entity class, declare members top-to-bottom in this order:
 
 ## Properties and `__init__`
 
-- Always prefer `@property` over assigning `_attr_*` values in `__init__`.
-- When `__init__` would only call `super().__init__(...)`, omit it.
-- Class-level constants like `_attr_attribution = ATTRIBUTION` are fine.
-  `_attr_attribution` itself is required **only when the integration has a
-  third-party data source** (a cloud service, a public API) to credit — a
-  purely local device integration has nothing to attribute and should not
-  invent an attribution string.
-- **`unique_id` must be a `@property` — the default and preferred form.**
-  Expose it as a computed property returning a stable per-instance key:
+One rule decides the form of every entity property: **a fixed value is an
+`_attr_*` constant of the class; a value that can change is a `@property`.**
+
+```python
+class <Domain>ModeSensor(<Domain>Entity, SensorEntity):
+    """Current mode of the device."""
+
+    _attr_translation_key = "mode"
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = MODES
+
+    @property
+    def unique_id(self) -> str:
+        """Return a stable unique id for this entity."""
+        return f"{self.coordinator.config_entry.entry_id}_mode"
+
+    @property
+    def native_value(self) -> str | None:
+        """Return the mode the device last reported."""
+        status: <Domain>Status | None = self.coordinator.data
+        return None if status is None else status.mode
+```
+
+- **Always constants**: `translation_key`, `device_class`, `state_class`, units,
+  `options`, `entity_category`, `supported_features`, minimum, maximum and step.
+  They become a property only when they depend on the instance, such as the
+  device class of a meter that may be gas or water.
+- **Always properties**: `unique_id`, `device_info`, `available`, the state and
+  `extra_state_attributes`.
+- **Never assign `_attr_*` in `__init__` or in a method.** State the entity owns
+  itself, in a push-driven or assumed-state entity, is a private field read by
+  a property:
+
   ```python
+  def __init__(self, coordinator: <Domain>Coordinator) -> None:
+      """Start with an unknown state."""
+      super().__init__(coordinator)
+      self._is_locked: bool | None = None
+
   @property
-  def unique_id(self) -> str:
-      """Return a stable unique id for this entity."""
-      return f"{self.coordinator.config_entry.entry_id}_battery"
+  def is_locked(self) -> bool | None:
+      """Return whether the bolt is out."""
+      return self._is_locked
   ```
-  Do **not** assign `_attr_unique_id` in `__init__`. If the only reason an
-  `__init__` exists is to set `_attr_unique_id`, drop the `__init__` and use the
-  property instead. (This matches the blueprint, which wires `unique_id` as a
-  `@property` everywhere.) This is a **blueprint invariant** — it holds
-  even if a repo's older `CODE_STYLE.md` still permits `_attr_unique_id`; migrate
-  such code to the property form rather than treating the repo style as an
-  override (unlike the coverage gate, which the repo *does* get to set).
-  **Documented exception:** entities whose state is **mutable and locally
-  owned** — push-driven or optimistic/assumed-state entities that update
-  `_attr_*` values as events and commands land — may assign `_attr_unique_id`
-  (and their other `_attr_*` state) in `__init__`. When the whole entity
-  already works through mutable `_attr_*` state, forcing only `unique_id`
-  into a property adds inconsistency, not safety.
+
+- Icons live in `icons.json`, never in `_attr_icon` or an `icon` property.
+- When `__init__` would only call `super().__init__(...)`, omit it.
+- `_attr_attribution` is required **only when the integration has a third-party
+  data source** (a cloud service, a public API) to credit. A purely local
+  integration does not invent one.
+
+This is a **blueprint invariant**: it holds even if a repo's older
+`CODE_STYLE.md` permits other forms.
 
 ## Entity categories and registry defaults
 
@@ -192,9 +199,12 @@ it. Below 2026.10, keep `voluptuous`.
 
 ## Imports
 
-Every module starts with `from __future__ import annotations`.
-
-- Same-package relative imports (`from .module import …`).
+- No `from __future__ import annotations`: from Python 3.14 on, annotations are
+  already evaluated only when read, so names imported under `TYPE_CHECKING` need
+  no quotes and no import. Quotes remain where the name is evaluated right away:
+  in `cast("Name", value)` and in the brackets of a base class
+  (`DataUpdateCoordinator["<Domain>Status"]`).
+- Relative imports (`from .module import …`, `from ..models import …`).
 - Type-only imports inside `if TYPE_CHECKING:` block.
 - `noqa` comments reserved for unavoidable framework constraints (e.g.
   `ARG001` for HA callback parameters). A rule the whole repo disagrees with is
@@ -274,13 +284,9 @@ raise <Domain>ApiClientError(
   (PEP 758, e.g. `except ValueError, TypeError:`) is valid syntax. Do **not**
   flag it as a bug or "Python 2 leftover" — it is equivalent to
   `except (ValueError, TypeError):`.
-- **Do check the runtime floor before using it in an integration**:
-  `requires-python` only governs the dev environment. What guarantees the
-  Python version inside Home Assistant is the `homeassistant` minimum in
-  `hacs.json` — the floor must be an HA release that itself requires
-  Python 3.14, otherwise an older install imports the module and dies with a
-  `SyntaxError`. If the floor doesn't guarantee it, keep the parenthesised
-  form.
+- The minimum Home Assistant in `hacs.json` is always the latest release (see
+  "Home Assistant version" in [maintenance.md](./maintenance.md)), so every
+  installation runs Python 3.14 and its syntax is available.
 
 ## Conventional commits
 
@@ -331,9 +337,7 @@ dependencies (`[project] dependencies`) must use `>=` floors instead — see
 Do **not** list `pytest` or `pytest-asyncio` in `dev`: the test harness
 already pins them exactly, so a direct pin only duplicates it, and Dependabot
 then proposes bumps that can never resolve. `pytest-cov` is listed because
-`pytest-homeassistant` does not bring it. Repos still below Home Assistant
-2026.11 use the previous harness, which does; see the paired bump in
-`maintenance.md`.
+`pytest-homeassistant` does not bring it.
 
 ```toml
 [project]
@@ -350,7 +354,7 @@ dev = [
     "homeassistant==<current>",
     "pre-commit==<current>",
     "pytest-cov==<current>",
-    "pytest-homeassistant==<same as homeassistant>",
+    "pytest-homeassistant[bluetooth]==<same as homeassistant>",
 ]
 lint = [
     "ruff==<current>",

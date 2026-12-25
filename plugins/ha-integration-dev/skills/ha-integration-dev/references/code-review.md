@@ -37,10 +37,10 @@ real defects:
 - A secret or identifier in a log line, a `repr`, a chained traceback, the
   diagnostics or a fixture.
 
-## Coordinator (`coordinator.py`, `<purpose>_coordinator.py`)
+## Coordinators (`coordinators/`)
 
 - Return type is `DataUpdateCoordinator[PayloadType]` with a concrete
-  TypedDict or dataclass — never `Any` or bare `dict`.
+  frozen dataclass — never `Any` or bare `dict`.
 - `_async_update_data()` maps auth errors → `ConfigEntryAuthFailed` and
   comms errors → last known data within `FAILURE_GRACE_PERIOD`, then
   `UpdateFailed`. No raw upstream/SDK exception escapes.
@@ -58,10 +58,10 @@ real defects:
   failure that is also logged by hand.
 - A PR adding a second coordinator must justify it by **different polling
   cadence** (not per-entity or per-platform splitting), put it in its own
-  `<purpose>_coordinator.py`, and surface it as a distinct field in
+  file under `coordinators/`, and surface it as a distinct field in
   `runtime_data`.
 
-## API client (`api.py`, `api/`)
+## API client (`api/`)
 
 - SDK exceptions are mapped to the `<Domain>ApiClientError` hierarchy; no raw
   SDK exception escapes the wrapper.
@@ -113,41 +113,36 @@ See "Authentication and sessions" in [architecture.md](./architecture.md).
 
 ## File organisation
 
-- One class per file. TypedDicts and dataclasses each get
-  their own file under `data/` (a package). `type` aliases live in
-  `data/__init__.py`. Flag any module with two or more top-level classes —
-  including a flat `data.py` stacking several TypedDicts/dataclasses, **even
-  when the repo's own docs still show the flat form**: this is a blueprint
-  invariant, not a style preference (report it as migration debt, not a
-  blocker, when the PR doesn't touch `data.py`). Two shapes are **not**
-  violations: a TypedDict/`type` alias with a single consumer living in that
-  consuming module, and leaf dataclasses decomposing one payload sharing a
-  module.
-- A platform with multiple entities is a package
-  (`sensor/__init__.py` + `sensor/<entity>.py`), not a single
-  `sensor.py` stacking the classes.
-- `<platform>/__init__.py` contains only `async_setup_entry`.
-- `api.py` may be a flat file or an `api/` package (`client.py` +
-  `errors.py` + ...) — accept whichever the repo already uses; don't ask
-  for a split that doesn't exist yet.
-- Exceptions live either under `exceptions/` (one per file) **or**
-  per-subsystem in `<subsystem>/errors.py`. Flag mixing both styles in the
-  same integration.
+- One class per file, with no exceptions. Flag any module with two or more
+  top-level classes, private ones included (migration debt, not a blocker, when
+  the PR does not touch that file).
+- The root of the integration holds only what Home Assistant looks up by name,
+  plus `const.py`. Flag a new helper module there: it belongs to the package of
+  its concept.
+- Every platform is a package, and its `__init__.py` has only
+  `PARALLEL_UPDATES` and `async_setup_entry`.
+- A package mixes no subjects, and the names in it do not repeat its name.
+
+## Models
+
+- Frozen dataclass with slots, holding fields and properties that only read
+  them. Flag `from_api`, `from_json`, `to_dict` or any I/O in a model: the
+  conversion goes to `api/parsers/`.
+- `TypedDict` only for real JSON: entry data, options, diagnostics, raw
+  responses.
 
 ## Entities
 
 - One class per entity. No generic class parametrised by an
   `EntityDescription` subclass with `value_fn` / `action_fn` callables.
 - Naming `<Domain><Name><Platform>` (e.g. `<Domain>BatterySensor`).
-- State exposed via `@property`, not `_attr_*` assigned in `__init__`
-  (push-driven and optimistic/assumed-state entities are the exception — see
-  the `unique_id` bullet below). `__init__` omitted when it would only call
-  `super().__init__(...)`.
-- `unique_id` exposed as a `@property` (the default form). Flag
-  `_attr_unique_id` assigned in `__init__` — **except** in push-driven or
-  optimistic/assumed-state entities whose state already lives in mutable
-  `_attr_*` members updated by events/commands; there the `_attr_*` form is
-  the accepted, consistent one.
+- A fixed value is an `_attr_*` constant of the class, and a value that can
+  change is a `@property`. Flag any `_attr_*` assigned in `__init__` or in a
+  method, and a property that returns a constant. State the entity owns is a
+  private field with a property (see "Properties and `__init__`" in
+  `coding-conventions.md`).
+- `__init__` omitted when it would only call `super().__init__(...)`.
+- Icons in `icons.json`, never in Python.
 - Base entity sets `_attr_has_entity_name = True` and `device_info` as a
   `@property`; `_attr_attribution` only when the integration has a
   third-party data source to credit — don't demand an attribution string
@@ -194,27 +189,21 @@ See "Authentication and sessions" in [architecture.md](./architecture.md).
 
 - All state lives on `entry.runtime_data: <Domain>Data`. No
   `hass.data[DOMAIN]`.
-- `<Domain>Data` is a `@dataclass` defined in `data/runtime.py` and
-  re-exported from `data/__init__.py`.
+- `<Domain>Data` is a frozen dataclass in `models/runtime_data.py`.
 
 ## Typing
 
 - No `typing.Any`, `object` as a value, bare `dict`/`list`/`tuple`/`set`,
   `dict[str, Any]`, or `Mapping[str, Any]`.
-- `TypedDict` for known JSON/dict shapes — canonical home is the `data/`
-  package, one per file.
 - `cast("TypedDictName", value)` at HA framework boundaries that return
   permissive types (`entry.data`, etc.).
 - Any `# type: ignore[override]` carries a one-line reason.
-- On `requires-python >= 3.14`, `except A, B:` without parentheses (PEP 758) is
-  valid — do not flag it as a bug. In an **integration**, do check that the
-  `hacs.json` `homeassistant` floor guarantees a Python 3.14 runtime — if it
-  admits an older HA, the module fails to import there with a `SyntaxError`,
-  and the parenthesised form is required.
+- `except A, B:` without parentheses (PEP 758) is valid — do not flag it as a
+  bug.
 
 ## Imports & module hygiene
 
-- `from __future__ import annotations` at the top of every `.py`.
+- No `from __future__ import annotations`; it is redundant on Python 3.14.
 - Type-only imports live inside `if TYPE_CHECKING:`.
 - Same-package imports are relative (`from .module import ...`).
 - `noqa` only for unavoidable framework constraints (e.g. `ARG001`).
@@ -289,11 +278,11 @@ that PR too.
 What counts as a leftover:
 
 - **Code.** A module nothing imports; a class, TypedDict or dataclass nothing
-  references (and its re-export in `data/__init__.py`); a constant in
+  references (and its re-export); a constant in
   `const.py` used only by itself; an exception class never raised; a helper
   only its own test calls.
 - **Blueprint samples.** The sample API client and its `<Domain>Post`
-  TypedDict (`data/post.py`, `API_BASE_URL` pointing at jsonplaceholder),
+  model (`models/post/`, `API_BASE_URL` pointing at jsonplaceholder),
   the sample `title` sensor, `repairs.py` with the `deprecated_api` issue,
   reauth/reconfigure steps for a source that cannot authenticate, and, in an
   integration repo, `sdk-template/` with `tests/test_sdk_template.py`.
@@ -325,16 +314,12 @@ A quick sweep (quote the `--include` globs: zsh expands them otherwise):
 grep -rnI -E 'integration_blueprint|IntegrationBlueprint|Post\b|post\.py|jsonplaceholder|API_BASE_URL|deprecated_api|sdk_template' \
   --exclude-dir={.git,.venv,.pytest_cache,.mypy_cache,.ruff_cache} --exclude=uv.lock --exclude=CHANGELOG.md .
 
-# constants and data types with no consumer
+# models with no consumer (the audit script covers the constants)
 cd custom_components/<domain>
-for name in $(grep -oE '^[A-Z_]+ *[:=]' const.py | tr -d ' :='); do
-  grep -rlw "$name" --include='*.py' . | grep -qv '^./const.py$' || echo "unused constant: $name"
-done
-for file in data/*.py; do
-  for class in $(grep -oE '^class [A-Za-z]+' "$file" | cut -d' ' -f2); do
-    grep -rlw "$class" --include='*.py' . | grep -v "^./$file$" | grep -qv 'data/__init__.py' \
-      || echo "unused type: $class ($file)"
-  done
+find models -name '*.py' ! -name '__init__.py' | while read -r file; do
+  class=$(grep -oE '^class [A-Za-z]+' "$file" | cut -d' ' -f2)
+  [ -n "$class" ] && ! grep -rlw "$class" --include='*.py' . | grep -v "^./$file$" | grep -qv '__init__.py$' \
+    && echo "unused model: $class ($file)"
 done
 ```
 
@@ -348,7 +333,8 @@ listed above.
   PR writes it, with the version derived from the Conventional Commit types,
   so the commit type must match the change (`feat` / `fix` / `!`).
 - `codeowners` still accurate.
-- `hacs.json` `homeassistant` minimum reflects any new HA API usage.
+- `hacs.json`, the dev pin and the harness hold the same, latest, Home Assistant
+  version.
 - `hacs.json` `country` matches reality: present (ISO 3166-1 alpha-2) when the
   device or service only exists in specific countries, absent when the
   integration works worldwide. A wrong tag hides the repository from HACS

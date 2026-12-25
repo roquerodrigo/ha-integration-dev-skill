@@ -26,6 +26,15 @@ PLATFORMS = frozenset(
         *("vacuum", "valve", "water_heater"),
     }
 )
+ROOT_MODULES = frozenset(
+    {
+        *("__init__", "application_credentials", "backup", "condition", "config_flow", "const"),
+        *("device_action", "device_condition", "device_trigger", "diagnostics", "intent"),
+        *("logbook", "media_source", "recorder", "repairs", "significant_change"),
+        *("system_health", "trigger"),
+    }
+)
+CONVERSION = re.compile(r"^(from|to)_|^as_dict$|^parse$")
 TRANSLATED_EXCEPTIONS = frozenset(
     {
         "ConfigEntryAuthFailed",
@@ -79,6 +88,60 @@ def manifest_findings(manifest: dict) -> Iterator[str]:
             yield f"requirement without an exact pin: {requirement}"
 
 
+def is_constant(node: ast.expr | None) -> bool:
+    """Tell a literal or an UPPER_CASE name, which belong in a class constant."""
+    if isinstance(node, ast.Constant):
+        return node.value is not None
+    return isinstance(node, ast.Name | ast.Attribute) and dotted(node).rsplit(".", 1)[-1].isupper()
+
+
+def entity_findings(function: ast.FunctionDef | ast.AsyncFunctionDef) -> Iterator[tuple[int, str]]:
+    for node in ast.walk(function):
+        targets = node.targets if isinstance(node, ast.Assign) else [getattr(node, "target", None)]
+        if isinstance(node, ast.Assign | ast.AnnAssign) and any(
+            isinstance(target, ast.Attribute) and target.attr.startswith("_attr_") for target in targets
+        ):
+            yield node.lineno, "_attr_* assigned in a method: use a private field and a property"
+    if "property" in {dotted(decorator) for decorator in function.decorator_list}:
+        body = function.body[1:] if ast.get_docstring(function) else function.body
+        if len(body) == 1 and isinstance(body[0], ast.Return) and is_constant(body[0].value):
+            yield function.lineno, f"property {function.name} returns a constant: use a class constant"
+
+
+def dataclass_findings(definition: ast.ClassDef) -> Iterator[tuple[int, str]]:
+    decorator = next((item for item in definition.decorator_list if dotted(item).startswith("dataclass")), None)
+    if decorator is None:
+        return
+    enabled = keywords(decorator) if isinstance(decorator, ast.Call) else set()
+    if not {"frozen", "slots"} <= enabled:
+        yield definition.lineno, f"{definition.name} is not a frozen dataclass with slots"
+    for member in definition.body:
+        if isinstance(member, ast.FunctionDef) and CONVERSION.match(member.name):
+            yield member.lineno, f"{definition.name}.{member.name} converts data: move it to a parser"
+
+
+def structure_findings(tree: ast.Module) -> Iterator[tuple[int, str]]:
+    classes = [node for node in tree.body if isinstance(node, ast.ClassDef)]
+    if len(classes) > 1:
+        yield classes[1].lineno, f"{len(classes)} classes in one file"
+    for definition in classes:
+        yield from dataclass_findings(definition)
+        for member in definition.body:
+            if isinstance(member, ast.FunctionDef | ast.AsyncFunctionDef):
+                yield from entity_findings(member)
+    for node in tree.body:
+        if isinstance(node, ast.ImportFrom) and node.module == "__future__":
+            yield node.lineno, "from __future__ import annotations is redundant"
+
+
+def layout_findings(package: Path) -> Iterator[tuple[Path, str]]:
+    for path in sorted(package.glob("*.py")):
+        if path.stem in PLATFORMS:
+            yield path, "platform in a single file: make it a package"
+        elif path.stem not in ROOT_MODULES:
+            yield path, "module at the root: move it to the package of its concept"
+
+
 def call_findings(call: ast.Call, module: str) -> Iterator[str]:
     name = dotted(call.func)
     last = name.rsplit(".", 1)[-1]
@@ -87,7 +150,7 @@ def call_findings(call: ast.Call, module: str) -> Iterator[str]:
         yield f"{last} without a translation_key"
     if name in {"asyncio.create_task", "asyncio.ensure_future"}:
         yield f"bare {name}: use the config entry's task helpers"
-    if module.endswith("coordinator.py") and name == "super().__init__":
+    if "coordinator" in module and name == "super().__init__":
         for required in ("config_entry", "always_update"):
             if required not in names and None not in names:
                 yield f"coordinator without {required}"
@@ -152,10 +215,10 @@ def unused_constants(package: Path, sources: dict[Path, str]) -> Iterator[str]:
             yield f"unused constant {name}"
 
 
-def pinned_home_assistant(pyproject: dict) -> tuple[int, int] | None:
+def pinned_version(pyproject: dict, name: str) -> str | None:
     for requirement in pyproject.get("dependency-groups", {}).get("dev", []):
-        if isinstance(requirement, str) and (match := re.match(r"homeassistant==(\d+)\.(\d+)", requirement)):
-            return int(match[1]), int(match[2])
+        if isinstance(requirement, str) and re.match(rf"{re.escape(name)}(\[[\w,-]+\])?==", requirement):
+            return requirement.split("==", 1)[1]
     return None
 
 
@@ -164,9 +227,19 @@ def version_findings(repository: Path, code: str) -> Iterator[Finding]:
     if not pyproject.is_file():
         return
     text = pyproject.read_text(encoding="utf-8")
-    pinned = pinned_home_assistant(tomllib.loads(text))
-    if pinned is None:
+    development = tomllib.loads(text)
+    version = pinned_version(development, "homeassistant")
+    if version is None:
         return
+    hacs = repository / "hacs.json"
+    minimum = json.loads(hacs.read_text(encoding="utf-8")).get("homeassistant") if hacs.is_file() else None
+    if minimum != version:
+        yield "hacs.json", f"minimum Home Assistant {minimum}, but the tests run on {version}"
+    harness = pinned_version(development, "pytest-homeassistant")
+    if harness not in (None, version):
+        yield "pyproject.toml", f"pytest-homeassistant {harness}, but Home Assistant {version}"
+    year, month = version.split(".")[:2]
+    pinned = (int(year), int(month))
     if pinned >= PROBATIO_SINCE and "import voluptuous" in code:
         yield "pyproject.toml", "Home Assistant 2026.10 or later with voluptuous: migrate to probatio"
     dependabot = repository / ".github" / "dependabot.yml"
@@ -219,8 +292,10 @@ def audit(repository: Path) -> list[Finding]:
         except SyntaxError as error:
             add(path, f"not parsed, run the audit with a newer Python: {error.msg}", error.lineno)
             continue
-        for line, message in module_findings(tree, str(path.relative_to(package))):
+        for line, message in [*module_findings(tree, str(path.relative_to(package))), *structure_findings(tree)]:
             add(path, message, line)
+    for path, message in layout_findings(package):
+        add(path, message)
     for message in diagnostics_findings(sources.get(package / "diagnostics.py", "")):
         add(package / "diagnostics.py", message)
     if "add_update_listener(" in code and "async_update_reload_and_abort(" in code:
