@@ -71,25 +71,52 @@ value served during an outage).
 For an SDK change, build and install the wheel into the instance's
 environment first — see [sdk.md](./sdk.md).
 
+## After an SDK bump
+
+Read the SDK's changelog and remove what the new version makes obsolete:
+workarounds, broad `except` clauses for errors it now wraps, and the comments
+that justify them.
+
 ## Paired Home Assistant dependency bump
 
-`homeassistant` and `pytest-homeassistant-custom-component` move **together**
-— each release of the test harness targets one specific HA version. Bumping
-one without the other produces confusing resolution failures or a harness
-that tests against a different HA than the one pinned.
+`homeassistant` and its test harness move **together** — each release of the
+harness targets one specific HA version. Bumping one without the other
+produces confusing resolution failures or a harness that tests against a
+different HA than the one pinned.
+
+| Home Assistant | Harness |
+| --- | --- |
+| 2026.11 and later | `pytest-homeassistant`, published by core with the same version number |
+| up to 2026.10.4 | `pytest-homeassistant-custom-component`, which stopped there |
+
+Moving from the old harness to the new one, in the same PR as the bump:
+
+- swap the dependency, and pin `pytest-cov`, which the new one doesn't bring;
+- change the imports `pytest_homeassistant_custom_component.*` →
+  `pytest_homeassistant.*`;
+- drop `pytest_plugins` (it loads through an entry point) and the
+  `enable_custom_integrations` fixture (custom integrations are on by default);
+- add `asyncio_default_fixture_loop_scope = "function"` and `-p no:respx` to
+  the pytest options;
+- change the name in `.github/dependabot.yml`, `CLAUDE.md` and
+  `CONTRIBUTING.md`.
+
+Bumping past 2026.10 also needs the changes in "Schemas"
+([coding-conventions.md](./coding-conventions.md)) and "Devices with parts"
+([architecture.md](./architecture.md)).
 
 Procedure:
 
 1. Pick the target `homeassistant` version.
-2. Find the `pytest-homeassistant-custom-component` release built for it —
-   check the harness release notes or its `requires_dist` metadata
-   (`pip index` / PyPI JSON) for the matching `homeassistant==` requirement.
+2. Pin the harness release built for it. For the old harness, check its
+   `requires_dist` metadata (PyPI JSON) for the matching `homeassistant==`.
 3. Bump both in the `dev` dependency group, run `uv sync`, and run the full
    gate (new HA versions regularly add deprecation warnings and behaviour
    changes the suite will surface).
 4. Raise the `homeassistant` floor in `hacs.json` **only** when the
    integration now relies on an API the older HA lacks — the floor is a
-   user-facing compatibility promise, not a mirror of the dev pin.
+   user-facing compatibility promise, not a mirror of the dev pin. A repo that
+   ties the two together stops bumping the pin, or drops users for nothing.
 
 Because the pair moves by hand, `.github/dependabot.yml` ignores **both** in
 the `uv` ecosystem (and keeps both out of any catch-all group's
@@ -100,10 +127,12 @@ the harness to a release built for a newer HA, which fails every run with
 ```yaml
     ignore:
       - dependency-name: "homeassistant"
-      - dependency-name: "pytest-homeassistant-custom-component"
+      - dependency-name: "pytest-homeassistant"
 ```
 
-Keep the pin reasonably current. The `homeassistant==` pin fixes a large set
+**Bump the pin at least at every second monthly release.** When you work on a
+repo whose pin is older than that, tell the user and offer the bump as a
+separate PR. The `homeassistant==` pin fixes a large set
 of transitive dependencies exactly (aiohttp, cryptography, ...), so a stale
 pin blocks Dependabot security updates across the whole lock — the
 characteristic symptom is Dependabot security jobs failing with

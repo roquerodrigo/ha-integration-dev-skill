@@ -51,18 +51,21 @@ import pytest
 if TYPE_CHECKING:
     from collections.abc import Generator
 
-pytest_plugins = "pytest_homeassistant_custom_component"
-
 SAMPLE_PAYLOAD = { ... }  # realistic sample data
 
 @pytest.fixture
 def sample_payload() -> dict:
     return copy.deepcopy(SAMPLE_PAYLOAD)
 
-@pytest.fixture
-def enable_custom_integrations(hass) -> None:
-    from homeassistant.loader import DATA_CUSTOM_COMPONENTS
-    hass.data.pop(DATA_CUSTOM_COMPONENTS, None)
+@pytest.fixture(autouse=True)
+def fail_on_deprecated_usage(caplog) -> Generator:
+    yield
+    assert not [
+        record.getMessage()
+        for phase in ("setup", "call")
+        for record in caplog.get_records(phase)
+        if record.name == "homeassistant.helpers.frame"
+    ]
 
 @pytest.fixture
 def mock_api_client(sample_payload) -> Generator:
@@ -74,8 +77,8 @@ def mock_api_client(sample_payload) -> Generator:
         yield instance
 
 @pytest.fixture
-async def setup_integration(hass, mock_api_client, enable_custom_integrations):
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+async def setup_integration(hass, mock_api_client):
+    from pytest_homeassistant.common import MockConfigEntry
     from custom_components.<domain>.const import DOMAIN
 
     entry = MockConfigEntry(
@@ -89,6 +92,14 @@ async def setup_integration(hass, mock_api_client, enable_custom_integrations):
     return entry
 ```
 
+This is the harness of Home Assistant 2026.11 and later. How it differs from
+the previous one, `pytest-homeassistant-custom-component`, is in
+[maintenance.md](./maintenance.md).
+
+`fail_on_deprecated_usage` turns every deprecation or misuse that Home
+Assistant reports into a failure, so it is found here and not on the release
+that removes the API.
+
 ## Mocking strategy
 
 - Mock the API client at class level via `patch()`.
@@ -98,6 +109,29 @@ async def setup_integration(hass, mock_api_client, enable_custom_integrations):
 - Use factory functions for SDK data objects (e.g. `make_client()`,
   `make_node()`) when the SDK exposes dataclasses.
 - Never call real network APIs in tests.
+- **A mock only fails in ways the real collaborator can.** Raise the exception
+  class and shape the SDK really raises (a bare `TimeoutError()`, not
+  `TimeoutError("timed out")`), and never make a method raise when the real one
+  swallows the error and returns. Otherwise the test passes over the bug.
+
+## Failure paths every integration tests
+
+- The poll **after** a failed one recovers without a reload.
+- A malformed payload, a missing field and an empty list on the first refresh.
+- A timeout during a token renewal keeps the refresh token.
+- Every entity command when the client fails: a translated
+  `HomeAssistantError`.
+- Reauth with another account aborts.
+- Reauth, reconfigure and options run on a **loaded** entry and set it up
+  exactly once more. On an entry that was never loaded, a double reload is
+  invisible.
+- An item that disappears and returns gets all of its entities back, with every
+  platform loaded.
+- Removing a device from an entry that is **unloaded**, not from one whose data
+  was set to `None`.
+- Diagnostics: no secret or identifier of the fixture appears anywhere in
+  `json.dumps(result)`. Checking key by key misses the ones nobody listed.
+- What [lifecycle.md](./lifecycle.md#what-to-test) lists, when it applies.
 
 ## Fixtures never contain real secrets
 
@@ -112,6 +146,11 @@ every mirror has a copy.
 - When a real protocol capture seeds a fixture (golden tests), re-key and
   redact it before committing, and verify the parser still round-trips the
   sanitised bytes.
+- **The MAC, IP, device id, key or token of the maintainer's own device is
+  real data**, even when it is only a handy value to paste in a test. When the
+  device is configured in a reachable Home Assistant, compare the fixtures
+  with its config entries and device registry before committing, without
+  printing the values.
 - If a real credential was ever committed, rotating it is part of the fix —
   rewriting git history alone does not un-leak it.
 
