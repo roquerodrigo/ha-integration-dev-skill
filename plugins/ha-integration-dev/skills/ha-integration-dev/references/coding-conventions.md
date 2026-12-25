@@ -129,7 +129,7 @@ class <Domain>ModeSensor(<Domain>Entity, SensorEntity):
         return None if status is None else status.mode
 ```
 
-- **Always constants**: `translation_key`, `device_class`, `state_class`, units,
+- **Always constants**: `translation_key`, `icon`, `device_class`, `state_class`, units,
   `options`, `entity_category`, `supported_features`, minimum, maximum and step.
   They become a property only when they depend on the instance, such as the
   device class of a meter that may be gas or water.
@@ -151,7 +151,12 @@ class <Domain>ModeSensor(<Domain>Entity, SensorEntity):
       return self._is_locked
   ```
 
-- Icons live in `icons.json`, never in `_attr_icon` or an `icon` property.
+- **Everything about an entity is declared in its class**, the icon included:
+  `_attr_icon` when it is fixed, an `icon` property when it follows the state.
+  No `entity` section in `icons.json`, and no `entity_description` object holding
+  what a constant can say. Two things stay in files because Home Assistant reads
+  them only there: names and state labels, which need a translation per
+  language, and the icons of actions, triggers and conditions.
 - When `__init__` would only call `super().__init__(...)`, omit it.
 - `_attr_attribution` is required **only when the integration has a third-party
   data source** (a cloud service, a public API) to credit. A purely local

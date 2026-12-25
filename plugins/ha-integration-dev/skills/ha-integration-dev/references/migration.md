@@ -14,8 +14,7 @@ same for whoever already uses it, apart from the defects that get fixed.
 
 When one of them has to change, it gets a tested migration
 (`async_migrate_entry`, `er.async_migrate_entries`) and a mention in the pull
-request. The one common exception is the `icon` attribute, which disappears when
-the icon moves to `icons.json`: check that no embedded card reads it.
+request.
 
 ## Order of work
 
@@ -28,10 +27,13 @@ the icon moves to `icons.json`: check that no embedded card reads it.
 3. Move the modules into packages, one class per file.
 4. Turn payloads into models, with the parsers inside the client's error
    boundary.
-5. Fix each defect with a test that fails without the fix.
-6. Rewrite `CODE_STYLE.md`, `CLAUDE.md` and the README to describe the result,
+5. Bring into each entity class what describes it: icons from `icons.json`, whose
+   `icon` state attribute then appears, and fixed values from an
+   `entity_description`.
+6. Fix each defect with a test that fails without the fix.
+7. Rewrite `CODE_STYLE.md`, `CLAUDE.md` and the README to describe the result,
    never the migration.
-7. Run the audit script until it reports nothing, then compare a live instance
+8. Run the audit script until it reports nothing, then compare a live instance
    before and after: the same entities, ids, states and attributes.
 
 ## Migrating stored ids

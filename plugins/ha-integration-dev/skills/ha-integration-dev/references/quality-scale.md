@@ -107,6 +107,12 @@ Some rules assume core infrastructure. Apply their intent instead:
 | `inject-websession` | The library accepts Home Assistant's web session (`async_get_clientsession`). |
 | `strict-typing` | The integration is fully typed and checked with strict mypy. |
 
+## Rules this skill settles differently
+
+- `icon-translations`: entity icons are declared in the entity class, not in
+  `icons.json` (see "Properties and `__init__`" in
+  [coding-conventions.md](./coding-conventions.md)). Do not report it as a gap.
+
 ## Exemptions
 
 A rule that cannot apply is exempt, not missed: `discovery` for a cloud-only

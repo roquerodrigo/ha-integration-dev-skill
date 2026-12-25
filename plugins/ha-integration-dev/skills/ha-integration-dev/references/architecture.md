@@ -14,7 +14,8 @@ custom_components/<domain>/
 ├── diagnostics.py       # when the entry holds data worth dumping
 ├── repairs.py           # only when it creates fixable issues
 ├── trigger.py, condition.py, media_source.py, ...   # other modules HA looks up
-├── manifest.json, icons.json, services.yaml, translations/, brand/
+├── manifest.json, translations/, brand/
+├── services.yaml, icons.json    # only with actions, triggers or conditions
 │
 ├── api/
 │   ├── client.py            # SDK wrapper or HTTP client
