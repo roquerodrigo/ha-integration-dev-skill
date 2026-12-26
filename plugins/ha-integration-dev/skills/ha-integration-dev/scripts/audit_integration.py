@@ -83,7 +83,7 @@ def manifest_findings(manifest: dict, development: list[str]) -> Iterator[str]:
         yield "no integration_type, so Home Assistant assumes hub"
     requirements = manifest.get("requirements", [])
     if requirements and "loggers" not in manifest:
-        yield "no loggers, so the debug log of the UI leaves the library out"
+        yield "no loggers, so the debug log of the UI leaves the library out (right only while the library logs secrets)"
     for requirement in requirements:
         # hassfest refuses an exact pin of a library that core also uses: there the
         # manifest has the floor, and the tests run on that same version.

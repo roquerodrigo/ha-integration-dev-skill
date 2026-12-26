@@ -144,7 +144,15 @@ that line, see it fail, put it back. The ones that most often survive are:
   assert the value once.
 
 `freezer` also stops the clock of the event loop: a test with a live connection or
-a child process hangs under it, and waits for real, short times instead.
+a child process hangs under it, and waits for real, short times instead. Freeze
+the time before the setup, or every timer started before it fires at once.
+
+`async_block_till_done(wait_background_tasks=True)` never returns while a
+supervisor runs. Wait for the effect instead.
+
+Home Assistant gives a device that was deleted and comes back its name and area
+again, so comparing the registry before and after misses the removal. Listen to
+`EVENT_DEVICE_REGISTRY_UPDATED` and assert that there was none.
 
 ## Failure paths every integration tests
 

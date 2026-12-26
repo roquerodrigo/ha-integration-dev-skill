@@ -472,7 +472,9 @@ a refresh whether it worked or not. After a failure the refresh runs in the
 background, so the error does not wait for a device that is not answering. The
 client's own exceptions are plain `Exception`s, so one that escapes shows the
 user "Unknown error" and logs a traceback. Input the user got wrong raises
-`ServiceValidationError`.
+`ServiceValidationError`. A cloud that still answers with the previous value
+right after a command is the exception: show the commanded value at once and leave
+the refresh to the next poll or push, or the switch flips back.
 
 ```python
 async def async_run_command(
@@ -608,7 +610,10 @@ Sensitive keys go into `TO_REDACT: frozenset[str]`.
     integration. A category says what the product is for, not which entities it
     creates.
   - `loggers` lists the root logger of the SDK. Without it, "Enable debug
-    logging" in the UI leaves the SDK out of the log the user sends.
+    logging" in the UI leaves the SDK out of the log the user sends. The
+    exception is an SDK that writes passwords, tokens or whole login answers at
+    debug level: leave `loggers` out until the SDK is fixed, and say so in
+    `CODE_STYLE.md`.
   - `single_config_entry: true` instead of a fixed `unique_id`, when only one
     entry makes sense.
 - `hacs.json` at repo root pins minimum HA version, and carries `country`
