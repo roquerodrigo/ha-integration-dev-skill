@@ -203,9 +203,12 @@ cannot report state at all. Three recurring variants, all legitimate:
   - A battery device doubles its interval on each consecutive failure, up to a
     limit, and returns to the normal one on success.
   - A handshake without an answer is not proof of a wrong key: open reauth only
-    after several in a row. Each setup retry builds a new coordinator, whose
-    count starts at zero, so the setup repeats the handshake itself or keeps the
-    count outside the coordinator; otherwise reauth never opens after a restart.
+    after several in a row. When a busy device refuses the same way, call
+    `entry.async_start_reauth(hass)` and raise `UpdateFailed`: with
+    `ConfigEntryAuthFailed` the polling stops and does not come back by itself.
+    Each setup retry builds a new coordinator, so the count lives outside it (a
+    typed `HassKey`), or reauth never opens after a restart. Never sleep in the
+    setup to repeat the attempt: it delays the startup of Home Assistant.
 - **MQTT / cloud push with a supervisor.** A long-lived listener task
   receives events and pushes them into entities. Run it via
   `entry.async_create_background_task(hass, coro, name)` — never a bare

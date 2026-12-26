@@ -57,6 +57,9 @@ of them shows up in a happy-path test.
 - Cancelling a call that runs in the executor does not stop its thread. The lock
   is released by the job when it ends, not by the caller, and closing the client
   is what makes the job end.
+- A job still queued when its caller is cancelled must never run: a command would
+  reach the device after the user gave up. The job checks a flag right before it
+  connects. Test it with every executor thread busy.
 - An outer timeout is longer than the sum of the inner ones, or it interrupts
   the cleanup.
 
