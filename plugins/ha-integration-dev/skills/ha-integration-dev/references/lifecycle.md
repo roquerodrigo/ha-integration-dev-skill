@@ -88,14 +88,17 @@ of them shows up in a happy-path test.
   skips its pause. While it is backing off, keep it: there is nothing to release.
 - Credential errors stop the loop and start reauth. Retrying them forever ends
   in an account lockout.
-- Every reconnection triggers a refresh, since events were lost meanwhile.
+- A reconnection triggers a refresh, since events were lost meanwhile. When the
+  requests are limited or cost a sign-in, only after an outage that lasted
+  (30 s or more): a link that flaps would otherwise poll without a pause.
 
 ## Push together with polling
 
 - `coordinator.async_set_updated_data` cancels the scheduled poll and the
   pending debounced refresh, and restarts the interval. When some data only
-  comes from polling, frequent pushes postpone it indefinitely: give that data
-  its own coordinator or schedule.
+  comes from polling, frequent pushes postpone it indefinitely. Replace `data`,
+  set `last_update_success` and call `async_update_listeners()` instead, which
+  leaves the interval alone, or give that data its own coordinator.
 - A poll that started before a push must not overwrite the pushed fields with
   older ones. Stamp readings with the time they were observed and keep the
   newest.
