@@ -31,7 +31,7 @@ Some rules assume core infrastructure. Apply their intent instead:
 | `integration-owner` | `codeowners` in `manifest.json` names the maintainer. |
 | `dependency-transparency` | The SDK is on PyPI and built and published from public CI (see [sdk.md](./sdk.md)). |
 | `test-coverage` | Core asks for more than 95% per module; the repo's own `--cov-fail-under` still decides the gate (see [testing.md](./testing.md)). Report a lower gate as a Silver gap, not a failure. |
-| `entity-translations`, `exception-translations`, `icon-translations` | Strings live in `translations/en.json`; core's `strings.json` does not exist here. Icons go in `icons.json`. |
+| `entity-translations`, `exception-translations`, `icon-translations` | Strings live in `translations/en.json`; core's `strings.json` does not exist here. Icons of entities go in the entity class, and only those of actions, triggers and conditions in `icons.json`. |
 
 ## Bronze
 
@@ -94,7 +94,7 @@ Some rules assume core infrastructure. Apply their intent instead:
 | `entity-disabled-by-default` | Entities that few users need are disabled by default. |
 | `entity-translations` | Entity names are translated. |
 | `exception-translations` | Errors shown to users are translated. |
-| `icon-translations` | Entity icons are defined in `icons.json`. |
+| `icon-translations` | Entity icons are defined in `icons.json` (settled differently here, see the end). |
 | `reconfiguration-flow` | Users can change the setup of an entry without removing it. |
 | `repair-issues` | Repair issues are raised for problems users can fix. |
 | `stale-devices` | Devices that are gone are removed, or can be removed by the user. |
