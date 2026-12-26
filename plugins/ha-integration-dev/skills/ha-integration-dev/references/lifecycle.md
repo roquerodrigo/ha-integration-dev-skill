@@ -106,12 +106,25 @@ of them shows up in a happy-path test.
 
 - Enter `try/finally` on the line after `create_subprocess_exec`. On **every**
   exit: `terminate()`, bounded wait, `kill()`, bounded wait. Keep that sequence
-  in one helper and use it for short probes too.
+  in one helper and use it for short probes too. Wait with `communicate()`: a
+  child that flushes into a full pipe never reaches `wait()`.
+- Never print the command line of a process, in code or while debugging. It
+  carries stream URLs with their passwords.
 - Drain every pipe. Keep the last lines of stderr and log them, redacted, with
   the exit code: `ffmpeg` quotes its input URL, password included.
 - A running process or an open socket does not prove that it works. Put a
   watchdog on the output, and never keep serving the last frame of a source
   that stopped.
+
+## Local servers
+
+- An aiohttp server that streams needs `handler_cancellation=True`, so a viewer
+  that leaves cancels its handler, and a `shutdown_timeout` of a second or two.
+  The default is 60 s and is waited twice, far beyond the 10 s of an unload.
+- Start what the handler needs **after** the response is prepared, inside its
+  `try/finally`.
+- The session counts its viewers itself. A source without viewers may close; a
+  source with one never closes by an idle timer.
 
 ## Physical commands
 
