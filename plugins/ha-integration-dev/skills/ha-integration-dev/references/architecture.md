@@ -256,6 +256,9 @@ device_id). Aborts on duplicate.
 - Reauth and reconfigure end in `async_update_reload_and_abort`, which already
   reloads the entry (see "Options flow" for what must not coexist with it).
 - Every field has a `data_description`.
+- A step with a progress screen (`async_show_progress_done`) calls the next step
+  with the `user_input` of the previous one. The next step must not take it for
+  its own answer, or a failure starts the progress again without end.
 - A public API with no cookies or credentials is validated with the shared
   session (`async_get_clientsession`), which needs no cleanup.
 - A session created only to validate credentials uses
@@ -321,6 +324,10 @@ the integration back to the password. Persist the session tokens:
 - **Renewal has three outcomes: renewed, rejected, transient.** Only an
   explicit rejection by the server discards the refresh token. A timeout, a
   connection error or a 5xx keeps it, or one network drop forces a login.
+- **A renewal that started ends.** A cancelled poll or a reload in the middle of
+  it loses the rotated token for good. Run it in a task of its own, shielded from
+  the caller, and have `async_unload_entry` wait for it before the entry loads
+  again with the stored session.
 - Replace the stored session only once the new one is complete. A client left
   half logged in must lead to a new sign-in on the next poll, not to a generic
   error that never recovers.
