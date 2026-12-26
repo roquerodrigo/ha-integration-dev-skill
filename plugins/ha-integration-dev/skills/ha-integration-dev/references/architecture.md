@@ -136,10 +136,12 @@ type <Domain>ConfigEntry = ConfigEntry[<Domain>Data]
   - Authentication errors → `raise ConfigEntryAuthFailed(...)` (starts reauth)
   - Communication errors → return the last known data while the outage is
     shorter than `FAILURE_GRACE_PERIOD` (the blueprint's five minutes;
-    `timedelta(0)` opts out), then `raise UpdateFailed(...)`. A source on the
-    local network whose outage is itself the news, such as a monitor, opts out.
-    With no previous
-    data there is nothing to serve, so the first refresh always raises.
+    `timedelta(0)` opts out), then `raise UpdateFailedUnreachable(...)`, which is
+    logged as information: a device that was turned off is not an error. Any
+    other client failure is a plain `UpdateFailed`. With no previous data there
+    is nothing to serve, so the first refresh always raises. A source on the
+    local network whose outage is itself the news, such as a monitor, opts out
+    of the grace period.
   - Rate limits → `raise UpdateFailed(retry_after=<seconds>)`; during the first
     refresh the delay carries over to the setup retry.
 
@@ -316,6 +318,9 @@ the integration back to the password. Persist the session tokens:
   are authentication errors, and an unknown code is retryable. A dropped
   connection, a checksum mismatch or a device missing from the account is
   never an authentication error, because `ConfigEntryAuthFailed` stops polling.
+  A code nobody has seen the device answer to bad credentials is not proof: treat
+  it as a communication error while polling, keep it in the message, and raise the
+  authentication error only in a flow, where a person is at the form.
 - Only a real credentials rejection from the identity provider raises
   `<Domain>ApiClientAuthenticationError`. That error becomes
   `ConfigEntryAuthFailed` and opens reauth. Failures while exchanging tokens
