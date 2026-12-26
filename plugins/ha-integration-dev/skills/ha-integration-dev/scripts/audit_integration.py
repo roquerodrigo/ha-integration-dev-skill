@@ -78,12 +78,13 @@ def platform_modules(package: Path) -> Iterator[Path]:
                 yield module
 
 
-def manifest_findings(manifest: dict, development: list[str]) -> Iterator[str]:
+def manifest_findings(manifest: dict, development: list[str], style_guide: str) -> Iterator[str]:
     if "integration_type" not in manifest:
         yield "no integration_type, so Home Assistant assumes hub"
     requirements = manifest.get("requirements", [])
-    if requirements and "loggers" not in manifest:
-        yield "no loggers, so the debug log of the UI leaves the library out (right only while the library logs secrets)"
+    # Right only while the library logs secrets, which the style guide then says.
+    if requirements and "loggers" not in manifest and "`loggers`" not in style_guide:
+        yield "no loggers, so the debug log of the UI leaves the library out"
     for requirement in requirements:
         # hassfest refuses an exact pin of a library that core also uses: there the
         # manifest has the floor, and the tests run on that same version.
@@ -303,7 +304,9 @@ def audit(repository: Path) -> list[Finding]:
             add(manifests[0], f"no {key}, which is how people find the integration")
     pyproject = repository / "pyproject.toml"
     groups = tomllib.loads(pyproject.read_text(encoding="utf-8")) if pyproject.is_file() else {}
-    for message in manifest_findings(manifest, groups.get("dependency-groups", {}).get("dev", [])):
+    guide = repository / "CODE_STYLE.md"
+    style_guide = guide.read_text(encoding="utf-8") if guide.is_file() else ""
+    for message in manifest_findings(manifest, groups.get("dependency-groups", {}).get("dev", []), style_guide):
         add(manifests[0], message)
     for path in platform_modules(package):
         if "PARALLEL_UPDATES" not in sources[path]:
