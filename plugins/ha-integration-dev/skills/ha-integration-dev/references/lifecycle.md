@@ -36,7 +36,8 @@ of them shows up in a happy-path test.
   `EVENT_HOMEASSISTANT_STOP`, through `entry.async_on_unload(hass.bus.async_listen_once(...))`.
   That handler only releases. It writes no states and deletes no issues: the last
   state is restored on the next start, and deleting an issue loses the user's
-  "ignore".
+  "ignore". What it closes often reports its own end, so silence those callbacks
+  first.
 - `entry.runtime_data` is deleted on unload. A hook that can run on an unloaded
   entry (`async_remove_config_entry_device`, `async_remove_entry`, diagnostics)
   checks `entry.state is ConfigEntryState.LOADED` before reading it.
@@ -88,6 +89,9 @@ of them shows up in a happy-path test.
 - Everything the loop does is inside its `try`, building the stream included.
   An exception raised outside it kills the supervisor silently.
 - Every early return and every failure path reschedules the next attempt.
+- What comes from another integration is a boundary. `stream_source()` of a
+  camera can raise anything its library raises, not only `HomeAssistantError`:
+  catch `Exception` there and treat it as "not available now".
 - Releasing an idle connection and opening it again restarts the supervisor and
   skips its pause. While it is backing off, keep it: there is nothing to release.
 - Credential errors stop the loop and start reauth. Retrying them forever ends
