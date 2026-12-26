@@ -143,6 +143,9 @@ that line, see it fail, put it back. The ones that most often survive are:
 - grace periods and timeouts, when the test derives from the same constant:
   assert the value once.
 
+`freezer` also stops the clock of the event loop: a test with a live connection or
+a child process hangs under it, and waits for real, short times instead.
+
 ## Failure paths every integration tests
 
 - The poll **after** a failed one recovers without a reload.
