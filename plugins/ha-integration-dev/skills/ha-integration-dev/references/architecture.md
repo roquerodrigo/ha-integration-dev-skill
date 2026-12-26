@@ -209,6 +209,10 @@ cannot report state at all. Three recurring variants, all legitimate:
     Each setup retry builds a new coordinator, so the count lives outside it (a
     typed `HassKey`), or reauth never opens after a restart. Never sleep in the
     setup to repeat the attempt: it delays the startup of Home Assistant.
+  - A setup that signs in and then fails is retried every few minutes, with a new
+    sign-in each time, and the account gets locked. Pass `retry_after` when the
+    failed attempt spent a sign-in. After refused credentials nothing signs in
+    again, commands included, until the entry is reloaded.
 - **MQTT / cloud push with a supervisor.** A long-lived listener task
   receives events and pushes them into entities. Run it via
   `entry.async_create_background_task(hass, coro, name)` — never a bare

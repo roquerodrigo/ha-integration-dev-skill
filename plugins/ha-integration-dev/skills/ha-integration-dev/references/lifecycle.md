@@ -96,9 +96,11 @@ of them shows up in a happy-path test.
 
 - `coordinator.async_set_updated_data` cancels the scheduled poll and the
   pending debounced refresh, and restarts the interval. When some data only
-  comes from polling, frequent pushes postpone it indefinitely. Replace `data`,
-  set `last_update_success` and call `async_update_listeners()` instead, which
-  leaves the interval alone, or give that data its own coordinator.
+  comes from polling, frequent pushes postpone it indefinitely. Replace `data`
+  and call `async_update_listeners()` instead, which leaves the interval alone,
+  or give that data its own coordinator. Do not set `last_update_success`: while
+  the polls fail and the pushes arrive, every entity would flap, and an
+  automation that watches a state would fire on each recovery.
 - A poll that started before a push must not overwrite the pushed fields with
   older ones. Stamp readings with the time they were observed and keep the
   newest.
