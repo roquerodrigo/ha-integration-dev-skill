@@ -45,6 +45,9 @@ whose new `unique_id` is already taken: `er.async_migrate_entries` raises
 `ValueError` on it, which is what happens when an installation holds two old ids
 of the same item.
 
+An entry whose `unique_id` went stale is corrected in `async_migrate_entry`
+with a higher `MINOR_VERSION`, which the previous release still loads.
+
 ## Fixed `unique_id` of a single entry
 
 A flow that calls `async_set_unique_id(DOMAIN)` only to allow one entry uses
