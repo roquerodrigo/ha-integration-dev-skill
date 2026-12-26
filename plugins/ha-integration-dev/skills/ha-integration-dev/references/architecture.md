@@ -395,8 +395,10 @@ categories are defined in [coding-conventions.md](./coding-conventions.md).
 
 **Entities that appear and disappear.** A platform that adds entities as items
 show up keeps its own set of known keys, and drops a key when its entity is
-removed; otherwise the item never comes back until a reload. It never decides
-from the device registry, which another platform may have just filled.
+removed; otherwise the item never comes back until a reload. It never takes "the
+device exists" for "my entity exists", since another platform may have just
+registered it. The user can also delete the device between two polls: when an
+item reappears, check that its entity is still in the entity registry.
 
 **Name and firmware.** `device_info` is read only when the entity is added.
 Push later changes to the device registry.
@@ -491,6 +493,10 @@ For history the upstream publishes late (energy, gas, water), import with
 - `sum` is cumulative: a revised period means rewriting every later row too.
 - A period with no reading is skipped, never imported as 0, and keeps the value
   already stored.
+- Compare the value of the period, not its `sum`: people correct sums by hand
+  with "Adjust sum", and an import must not undo that.
+- Fetching older periods is optional work: import what is already in hand first,
+  and ask for closed periods once a day, not on every poll.
 - Test by reading the rows back from the recorder.
 
 ## Exception hierarchy
