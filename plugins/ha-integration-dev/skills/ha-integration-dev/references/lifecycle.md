@@ -112,6 +112,8 @@ of them shows up in a happy-path test.
 - A poll that started before a push must not overwrite the pushed fields with
   older ones. Stamp readings with the time they were observed and keep the
   newest.
+- `last_update_success` is `True` before the first poll. When the entry loads
+  without waiting for it, `available` also checks that there is data.
 - One-shot data on the coordinator ("changes since the last refresh") is
   cleared at the start of `_async_update_data`, so a failed refresh does not
   announce the same change twice.
