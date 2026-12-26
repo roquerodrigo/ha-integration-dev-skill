@@ -81,6 +81,8 @@ of them shows up in a happy-path test.
 - Everything the loop does is inside its `try`, building the stream included.
   An exception raised outside it kills the supervisor silently.
 - Every early return and every failure path reschedules the next attempt.
+- Releasing an idle connection and opening it again restarts the supervisor and
+  skips its pause. While it is backing off, keep it: there is nothing to release.
 - Credential errors stop the loop and start reauth. Retrying them forever ends
   in an account lockout.
 - Every reconnection triggers a refresh, since events were lost meanwhile.
@@ -113,14 +115,22 @@ of them shows up in a happy-path test.
 - Drain every pipe. Keep the last lines of stderr and log them, redacted, with
   the exit code: `ffmpeg` quotes its input URL, password included.
 - A running process or an open socket does not prove that it works. Put a
-  watchdog on the output, and never keep serving the last frame of a source
-  that stopped.
+  watchdog on the output.
+- The last frame of a source that stopped covers an ordinary reconnection and no
+  more: end the video at a limit slightly above the time a reconnection takes.
+  Ending it at once is as wrong as freezing it, because HomeKit opens the URL
+  once and does not come back.
+- `stream` waits 10 s more after each failed attempt. When the source is back,
+  call `stream.update_source()` on that transition, only while
+  `stream.available` is false: it restarts a healthy stream too.
 
 ## Local servers
 
 - An aiohttp server that streams needs `handler_cancellation=True`, so a viewer
   that leaves cancels its handler, and a `shutdown_timeout` of a second or two.
-  The default is 60 s and is waited twice, far beyond the 10 s of an unload.
+  The default is 60 s and is waited twice. `async_unload_entry` has no time limit
+  of its own (the 10 s one covers only the tasks of `async_on_unload`), so
+  everything it awaits needs one.
 - Start what the handler needs **after** the response is prepared, inside its
   `try/finally`.
 - The session counts its viewers itself. A source without viewers may close; a
