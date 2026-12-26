@@ -94,6 +94,13 @@ class AuditTest(unittest.TestCase):
         )
         self.assert_only({f"{PACKAGE}/coordinators/status_coordinator.py": source}, "coordinator without config_entry")
 
+    def test_a_bluetooth_coordinator_takes_other_arguments(self) -> None:
+        source = (
+            "class C(ActiveBluetoothDataUpdateCoordinator[Reading]):\n    def __init__(self, hass):\n"
+            '        super().__init__(hass, LOGGER, address=ADDRESS)\nKEY = "update_failed"\n'
+        )
+        self.assertEqual(self.audit(files={f"{PACKAGE}/coordinators/status_coordinator.py": source}), [])
+
     def test_snippets_with_one_deviation(self) -> None:
         for source, expected in {
             'raise HomeAssistantError("failed")\n': "HomeAssistantError without a translation_key",

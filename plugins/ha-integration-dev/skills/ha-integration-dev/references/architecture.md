@@ -193,7 +193,16 @@ cannot report state at all. Three recurring variants, all legitimate:
   not through requests the integration initiates. Connections are slow and
   intermittent, so a blocking first refresh is wrong here — see the
   local-push note under "Coordinator" and document the degradation strategy
-  (last-known state, availability windows).
+  (last-known state, availability windows). When the device has to be connected
+  to, core's `ActiveBluetoothDataUpdateCoordinator` decides when to read, with
+  three additions:
+  - On unload it neither cancels a read in flight nor stops its debouncer, so the
+    entry owns the read (`entry.async_create_background_task`) and shuts the
+    debouncer down.
+  - A battery device doubles its interval on each consecutive failure, up to a
+    limit, and returns to the normal one on success.
+  - A handshake without an answer is not proof of a wrong key: open reauth only
+    after several in a row.
 - **MQTT / cloud push with a supervisor.** A long-lived listener task
   receives events and pushes them into entities. Run it via
   `entry.async_create_background_task(hass, coro, name)` — never a bare
@@ -356,7 +365,8 @@ sets the entry up twice on every reauth and reconfigure, and Home Assistant
 logs "has an update listener and should use it for scheduling a reload". It
 cannot coexist with `OptionsFlowWithReload` either, which raises. An
 integration that still has it drops the listener and `async_reload_entry` in
-the change that touches its flows.
+the change that touches its flows. The listener also fires when Home Assistant
+records a discovery on the entry.
 
 ## Automation triggers and conditions
 
