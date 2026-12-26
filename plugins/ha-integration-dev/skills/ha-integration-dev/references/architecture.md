@@ -522,6 +522,8 @@ the parent. `via_device` keeps a separate top-level row.
 - The parent is registered first, by the same config entry.
 - `ChildDeviceInfo` has no `connections` or `via_device_id`; passing either
   fails the entity.
+- Deleting the parent deletes its children and their entities, active ones
+  included. What adds the entities notices it and adds them again.
 - `async_get_device_by_identifier(identifier, config_entry_id)` finds main
   devices only. Children need `async_get_child_device_by_identifier` and
   `async_update_child_device`.
