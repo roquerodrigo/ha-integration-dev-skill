@@ -95,6 +95,12 @@ Note the asymmetry with the **integration side**: the integration's
 `manifest.json` pins the SDK **exactly** (`"<sdk-package>==<version>"`), so
 what runs inside HA only ever changes through an explicit bump PR.
 
+The exception is a third-party library that a core integration also uses:
+hassfest refuses an exact pin of it, because Home Assistant could then move to a
+version the integration forbids. The manifest has a floor
+(`samsungtvws>=3.0.7`), the `dev` group has that same version with `==`, and
+Dependabot leaves the library out, since it moves with Home Assistant.
+
 ## Manifest × dev-pin parity
 
 The integration tests run against the SDK version in its `pyproject.toml`

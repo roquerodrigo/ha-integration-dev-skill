@@ -54,6 +54,9 @@ of them shows up in a happy-path test.
 - **A device that accepts one connection at a time** needs one `asyncio.Lock`
   in the API client. `PARALLEL_UPDATES` does not replace it: it is per
   platform, and does not cover the coordinator or actions.
+- Cancelling a call that runs in the executor does not stop its thread. The lock
+  is released by the job when it ends, not by the caller, and closing the client
+  is what makes the job end.
 - An outer timeout is longer than the sum of the inner ones, or it interrupts
   the cleanup.
 

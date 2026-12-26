@@ -131,7 +131,8 @@ Procedure:
    Example: 2026.12 renames the climate members to `native_*`.
 4. A library that a core component pins (`infrared-protocols`, `bleak`) has in
    the `dev` group the version Home Assistant pins, checked by a test and left
-   out of Dependabot.
+   out of Dependabot, and in the manifest a `>=` floor (see
+   [sdk.md](./sdk.md)).
 
 Dependabot proposes the pair in a group of its own, so both move in one PR,
 and the catch-all group leaves them out:
