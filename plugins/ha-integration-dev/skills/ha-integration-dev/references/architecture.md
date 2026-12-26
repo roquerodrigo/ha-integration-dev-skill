@@ -434,7 +434,9 @@ show up keeps its own set of known keys, and drops a key when its entity is
 removed; otherwise the item never comes back until a reload. It never takes "the
 device exists" for "my entity exists", since another platform may have just
 registered it. The user can also delete the device between two polls: when an
-item reappears, check that its entity is still in the entity registry.
+item reappears, or one that was listed as inactive becomes active, check that its
+entity is still in the entity registry. Do it on that transition, never on every
+poll, or an entity Home Assistant refused logs an error each time.
 
 **Name and firmware.** `device_info` is read only when the entity is added.
 Push later changes to the device registry.

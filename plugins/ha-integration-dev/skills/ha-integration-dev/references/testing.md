@@ -147,6 +147,9 @@ that line, see it fail, put it back. The ones that most often survive are:
 a child process hangs under it, and waits for real, short times instead. Freeze
 the time before the setup, or every timer started before it fires at once.
 
+In the teardown of a fixture `caplog.messages` is empty, so a check there always
+passes: use `caplog.get_records("call")`.
+
 `async_block_till_done(wait_background_tasks=True)` never returns while a
 supervisor runs. Wait for the effect instead.
 

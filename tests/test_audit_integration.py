@@ -81,6 +81,10 @@ class AuditTest(unittest.TestCase):
             with self.subTest(key):
                 self.assert_only(self.manifest_without(key), f"no {key}")
 
+    def test_loggers_left_out_for_a_reason(self) -> None:
+        reason = {"CODE_STYLE.md": "- `loggers` is left out: the library logs its token.\n"}
+        self.assertEqual(self.audit(files=self.manifest_without("loggers") | reason), [])
+
     def test_requirement_without_an_exact_pin(self) -> None:
         self.assert_only(self.manifest_without("", requirements=["sdk>=1"]), "without an exact pin")
         tested = CLEAN["pyproject.toml"].replace("dev = [", 'dev = ["sdk==1", ')
