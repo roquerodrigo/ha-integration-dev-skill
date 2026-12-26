@@ -136,7 +136,9 @@ type <Domain>ConfigEntry = ConfigEntry[<Domain>Data]
   - Authentication errors → `raise ConfigEntryAuthFailed(...)` (starts reauth)
   - Communication errors → return the last known data while the outage is
     shorter than `FAILURE_GRACE_PERIOD` (the blueprint's five minutes;
-    `timedelta(0)` opts out), then `raise UpdateFailed(...)`. With no previous
+    `timedelta(0)` opts out), then `raise UpdateFailed(...)`. A source on the
+    local network whose outage is itself the news, such as a monitor, opts out.
+    With no previous
     data there is nothing to serve, so the first refresh always raises.
   - Rate limits → `raise UpdateFailed(retry_after=<seconds>)`; during the first
     refresh the delay carries over to the setup retry.

@@ -59,7 +59,8 @@ the integration is only for when there is no companion SDK.
 - Nothing raw escapes: wrap `OSError`, DNS failures, timeouts, the errors of
   the transport library **and** parse errors, such as an HTML page with
   status 200.
-- Every network call has a timeout.
+- Every network call has a timeout. Check that a third-party library applies the
+  client's timeout to every request, streams included; wrap the ones it skips.
 - `connect()` closes what it opened when a later step fails or is cancelled.
   After it raises, a new `connect()` starts from scratch.
 - Accept an `aiohttp.ClientSession` in the public client, and close only the
