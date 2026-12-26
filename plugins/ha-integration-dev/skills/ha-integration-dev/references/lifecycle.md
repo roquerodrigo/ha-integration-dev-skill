@@ -31,7 +31,8 @@ of them shows up in a happy-path test.
 - **Never arm a timer after shutdown.** A `finally` that reschedules runs
   during unload too: check the coordinator's or the owner's stopped flag first.
 - **Entries are not unloaded when Home Assistant stops.** Whoever owns a child
-  process, a network service or an mDNS record also listens to
+  process, a network service, an mDNS record or a session the device never expires
+  also listens to
   `EVENT_HOMEASSISTANT_STOP`, through `entry.async_on_unload(hass.bus.async_listen_once(...))`.
 - `entry.runtime_data` is deleted on unload. A hook that can run on an unloaded
   entry (`async_remove_config_entry_device`, `async_remove_entry`, diagnostics)

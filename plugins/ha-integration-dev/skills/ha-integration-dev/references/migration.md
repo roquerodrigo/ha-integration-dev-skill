@@ -8,6 +8,8 @@ same for whoever already uses it, apart from the defects that get fixed.
 - Entity `unique_id`s, suggested entity ids and device identifiers.
 - Keys and meaning of `entry.data` and `entry.options`, the entry version and
   its `unique_id`.
+- The `attribution` attribute, even in a local integration that would not add it
+  today.
 - State values (an empty text that becomes `None` turns the state into
   `unknown`), attribute names, translation keys of entities, and the names
   and fields of actions.

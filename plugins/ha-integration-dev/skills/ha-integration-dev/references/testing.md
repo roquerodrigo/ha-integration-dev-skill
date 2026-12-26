@@ -121,6 +121,9 @@ that removes the API.
 - Use factory functions for SDK data objects (e.g. `make_client()`,
   `make_node()`) when the SDK exposes dataclasses.
 - Never call real network APIs in tests.
+- Prefer to fake the edge (the methods of the library, or a local server that
+  speaks the protocol) over the integration's own client: those tests survive a
+  restructuring and also cover the client.
 - **A mock only fails in ways the real collaborator can.** Raise the exception
   class and shape the SDK really raises (a bare `TimeoutError()`, not
   `TimeoutError("timed out")`), and never make a method raise when the real one
