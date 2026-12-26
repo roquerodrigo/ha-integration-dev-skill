@@ -176,6 +176,10 @@ again, so comparing the registry before and after misses the removal. Listen to
   `json.dumps(result)`. Checking key by key misses the ones nobody listed.
 - What [lifecycle.md](./lifecycle.md#what-to-test) lists, when it applies.
 
+The test configuration folder has no `.storage` on a clean clone. A test that
+writes a file there creates the folder first, or it only passes where the suite
+ran before.
+
 ## Fixtures never contain real secrets
 
 Fixtures, captures, and sample payloads use **synthetic values only** — never

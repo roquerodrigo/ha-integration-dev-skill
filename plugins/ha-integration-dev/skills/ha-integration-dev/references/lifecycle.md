@@ -34,6 +34,9 @@ of them shows up in a happy-path test.
   process, a network service, an mDNS record or a session the device never expires
   also listens to
   `EVENT_HOMEASSISTANT_STOP`, through `entry.async_on_unload(hass.bus.async_listen_once(...))`.
+  That handler only releases. It writes no states and deletes no issues: the last
+  state is restored on the next start, and deleting an issue loses the user's
+  "ignore".
 - `entry.runtime_data` is deleted on unload. A hook that can run on an unloaded
   entry (`async_remove_config_entry_device`, `async_remove_entry`, diagnostics)
   checks `entry.state is ConfigEntryState.LOADED` before reading it.
@@ -53,7 +56,8 @@ of them shows up in a happy-path test.
   the stream URL was being resolved.
 - **A device that accepts one connection at a time** needs one `asyncio.Lock`
   in the API client. `PARALLEL_UPDATES` does not replace it: it is per
-  platform, and does not cover the coordinator or actions.
+  platform, and does not cover the coordinator or actions. It also hides a double
+  press in tests that go through the entity: call the manager twice directly.
 - Cancelling a call that runs in the executor does not stop its thread. The lock
   is released by the job when it ends, not by the caller, and closing the client
   is what makes the job end.
