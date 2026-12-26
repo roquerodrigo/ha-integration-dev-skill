@@ -128,6 +128,9 @@ class <Domain>ModeSensor(<Domain>Entity, SensorEntity):
         return self.coordinator.data.mode
 ```
 
+- **A state value is the same in every language.** Automations compare it. An enum
+  returns its key and the translation files hold the label; a text built in the
+  code is never translated.
 - **Always constants**: `translation_key`, `icon`, `device_class`, `state_class`, units,
   `options`, `entity_category`, `supported_features`, minimum, maximum and step.
   A list goes in a module constant, since ruff rejects a literal one in a class

@@ -27,7 +27,9 @@ request.
    entry with its old `unique_id` or a dashboard resource with the old URL. Keep
    it green from the first commit to the last. It never asserts the version of
    the integration, or the release pull request breaks it, and tolerates attributes
-   that core adds on the next bump.
+   that core adds on the next bump. It covers the sequence of states too, not only
+   the last one: a value that used to change once and now changes twice fires the
+   automations twice.
 2. Bump Home Assistant and the harness, and fix what the suite reports.
 3. Move the modules into packages, one class per file.
 4. Turn payloads into models, with the parsers inside the client's error

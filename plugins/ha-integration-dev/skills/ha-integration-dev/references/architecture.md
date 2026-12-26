@@ -327,7 +327,9 @@ the integration back to the password. Persist the session tokens:
 - **A renewal that started ends.** A cancelled poll or a reload in the middle of
   it loses the rotated token for good. Run it in a task of its own, shielded from
   the caller, and have `async_unload_entry` wait for it before the entry loads
-  again with the stored session.
+  again with the stored session. It stores the result only if the entry still
+  holds the tokens it started from: the user may have signed in to another
+  account meanwhile.
 - Replace the stored session only once the new one is complete. A client left
   half logged in must lead to a new sign-in on the next poll, not to a generic
   error that never recovers.
