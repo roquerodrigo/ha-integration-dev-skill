@@ -83,6 +83,9 @@ class AuditTest(unittest.TestCase):
 
     def test_requirement_without_an_exact_pin(self) -> None:
         self.assert_only(self.manifest_without("", requirements=["sdk>=1"]), "without an exact pin")
+        tested = CLEAN["pyproject.toml"].replace("dev = [", 'dev = ["sdk==1", ')
+        files = self.manifest_without("", requirements=["sdk>=1"]) | {"pyproject.toml": tested}
+        self.assertEqual(self.audit(files=files), [])
 
     def test_coordinator_without_config_entry(self) -> None:
         source = (
