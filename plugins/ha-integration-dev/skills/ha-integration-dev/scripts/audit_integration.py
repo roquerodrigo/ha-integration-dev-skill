@@ -175,7 +175,15 @@ def suppress_findings(node: ast.With | ast.AsyncWith) -> Iterator[str]:
             yield "suppress(CancelledError) around an await also swallows the caller's cancellation"
 
 
+def is_bluetooth_coordinator(tree: ast.Module) -> bool:
+    """Tell the coordinators of core's Bluetooth, which take other arguments."""
+    bases = [base for node in tree.body if isinstance(node, ast.ClassDef) for base in node.bases]
+    return any("Bluetooth" in ast.unparse(base) for base in bases)
+
+
 def module_findings(tree: ast.Module, module: str) -> Iterator[tuple[int, str]]:
+    if is_bluetooth_coordinator(tree):
+        module = module.replace("coordinator", "bluetooth")
     for node in ast.walk(tree):
         if isinstance(node, ast.Call):
             for message in call_findings(node, module):
