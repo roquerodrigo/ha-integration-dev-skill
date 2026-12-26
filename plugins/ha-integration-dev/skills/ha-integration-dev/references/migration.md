@@ -24,7 +24,8 @@ request.
    the list above, with the values an installation already has stored, such as an
    entry with its old `unique_id` or a dashboard resource with the old URL. Keep
    it green from the first commit to the last. It never asserts the version of
-   the integration, or the release pull request breaks it.
+   the integration, or the release pull request breaks it, and tolerates attributes
+   that core adds on the next bump.
 2. Bump Home Assistant and the harness, and fix what the suite reports.
 3. Move the modules into packages, one class per file.
 4. Turn payloads into models, with the parsers inside the client's error

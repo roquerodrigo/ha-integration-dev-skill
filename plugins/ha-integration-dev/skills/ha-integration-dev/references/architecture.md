@@ -407,7 +407,10 @@ Push later changes to the device registry.
 
 **Assumed state** is stored with `extra_restore_state_data`, since the state
 string may be `unavailable` at shutdown, and changes only after the send
-succeeds.
+succeeds. A climate entity extends `RestoreClimate`, whose
+`async_get_last_climate_data` handles units and limits. When several entities
+share one frame, a controller in its own package owns the state, as one frozen
+model, and the lock around each send.
 
 **Partial failures.** When one item of several fails, only that item becomes
 unavailable; `UpdateFailed` is for when all of them fail.
