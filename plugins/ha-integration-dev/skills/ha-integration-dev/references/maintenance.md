@@ -125,7 +125,14 @@ Procedure:
 1. Take the latest stable `homeassistant` from PyPI, and confirm that
    `pytest-homeassistant` has the same version. It may come out hours later.
 2. Set the three values, run `uv sync`, and run the full gate.
-3. Fix every deprecation the suite reports in the same PR.
+3. Fix every deprecation the suite reports in the same PR. Some are logged when
+   the class is created, under the logger of the integration, where
+   `fail_on_deprecated_usage` does not look: read the log of a setup too.
+   Example: 2026.12 renames the climate members to `native_*`.
+4. A library that a core component pins (`infrared-protocols`, `bleak`) has in
+   the `dev` group the version Home Assistant pins, checked by a test and left
+   out of Dependabot, and in the manifest a `>=` floor (see
+   [sdk.md](./sdk.md)).
 
 Dependabot proposes the pair in a group of its own, so both move in one PR,
 and the catch-all group leaves them out:

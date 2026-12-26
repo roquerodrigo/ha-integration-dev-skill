@@ -121,6 +121,9 @@ that removes the API.
 - Use factory functions for SDK data objects (e.g. `make_client()`,
   `make_node()`) when the SDK exposes dataclasses.
 - Never call real network APIs in tests.
+- Prefer to fake the edge (the methods of the library, or a local server that
+  speaks the protocol) over the integration's own client: those tests survive a
+  restructuring and also cover the client.
 - **A mock only fails in ways the real collaborator can.** Raise the exception
   class and shape the SDK really raises (a bare `TimeoutError()`, not
   `TimeoutError("timed out")`), and never make a method raise when the real one
@@ -135,7 +138,21 @@ that line, see it fail, put it back. The ones that most often survive are:
 - the timeout (use a request that never answers, not an injected
   `TimeoutError`) and the status threshold (test a 404, not only a 503);
 - what runs before the first refresh (set up with the upstream offline);
-- the listener removed on unload, and the set of already known items.
+- the listener removed on unload, and the set of already known items;
+- one cookie jar per account (two entries that must not share a session);
+- grace periods and timeouts, when the test derives from the same constant:
+  assert the value once.
+
+`freezer` also stops the clock of the event loop: a test with a live connection or
+a child process hangs under it, and waits for real, short times instead. Freeze
+the time before the setup, or every timer started before it fires at once.
+
+`async_block_till_done(wait_background_tasks=True)` never returns while a
+supervisor runs. Wait for the effect instead.
+
+Home Assistant gives a device that was deleted and comes back its name and area
+again, so comparing the registry before and after misses the removal. Listen to
+`EVENT_DEVICE_REGISTRY_UPDATED` and assert that there was none.
 
 ## Failure paths every integration tests
 
@@ -158,6 +175,10 @@ that line, see it fail, put it back. The ones that most often survive are:
 - Diagnostics: no secret or identifier of the fixture appears anywhere in
   `json.dumps(result)`. Checking key by key misses the ones nobody listed.
 - What [lifecycle.md](./lifecycle.md#what-to-test) lists, when it applies.
+
+The test configuration folder has no `.storage` on a clean clone. A test that
+writes a file there creates the folder first, or it only passes where the suite
+ran before.
 
 ## Fixtures never contain real secrets
 

@@ -43,6 +43,7 @@ TRANSLATED_EXCEPTIONS = frozenset(
         "HomeAssistantError",
         "ServiceValidationError",
         "UpdateFailed",
+        "UpdateFailedUnreachable",
     }
 )
 UNLOADED_HOOKS = frozenset({"async_remove_config_entry_device", "async_remove_entry"})
@@ -77,14 +78,17 @@ def platform_modules(package: Path) -> Iterator[Path]:
                 yield module
 
 
-def manifest_findings(manifest: dict) -> Iterator[str]:
+def manifest_findings(manifest: dict, development: list[str]) -> Iterator[str]:
     if "integration_type" not in manifest:
         yield "no integration_type, so Home Assistant assumes hub"
     requirements = manifest.get("requirements", [])
     if requirements and "loggers" not in manifest:
-        yield "no loggers, so the debug log of the UI leaves the library out"
+        yield "no loggers, so the debug log of the UI leaves the library out (right only while the library logs secrets)"
     for requirement in requirements:
-        if "==" not in requirement:
+        # hassfest refuses an exact pin of a library that core also uses: there the
+        # manifest has the floor, and the tests run on that same version.
+        floor_that_is_tested = ">=" in requirement and requirement.replace(">=", "==") in development
+        if "==" not in requirement and not floor_that_is_tested:
             yield f"requirement without an exact pin: {requirement}"
 
 
@@ -171,7 +175,15 @@ def suppress_findings(node: ast.With | ast.AsyncWith) -> Iterator[str]:
             yield "suppress(CancelledError) around an await also swallows the caller's cancellation"
 
 
+def is_bluetooth_coordinator(tree: ast.Module) -> bool:
+    """Tell the coordinators of core's Bluetooth, which take other arguments."""
+    bases = [base for node in tree.body if isinstance(node, ast.ClassDef) for base in node.bases]
+    return any("Bluetooth" in ast.unparse(base) for base in bases)
+
+
 def module_findings(tree: ast.Module, module: str) -> Iterator[tuple[int, str]]:
+    if is_bluetooth_coordinator(tree):
+        module = module.replace("coordinator", "bluetooth")
     for node in ast.walk(tree):
         if isinstance(node, ast.Call):
             for message in call_findings(node, module):
@@ -285,7 +297,13 @@ def audit(repository: Path) -> list[Finding]:
         location = str(path.relative_to(repository))
         findings.append((f"{location}:{line}" if line else location, message))
 
-    for message in manifest_findings(json.loads(manifests[0].read_text(encoding="utf-8"))):
+    manifest = json.loads(manifests[0].read_text(encoding="utf-8"))
+    for key in ("categories", "connectivity"):
+        if key not in manifest and any(platform_modules(package)):
+            add(manifests[0], f"no {key}, which is how people find the integration")
+    pyproject = repository / "pyproject.toml"
+    groups = tomllib.loads(pyproject.read_text(encoding="utf-8")) if pyproject.is_file() else {}
+    for message in manifest_findings(manifest, groups.get("dependency-groups", {}).get("dev", [])):
         add(manifests[0], message)
     for path in platform_modules(package):
         if "PARALLEL_UPDATES" not in sources[path]:

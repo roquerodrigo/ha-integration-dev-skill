@@ -24,6 +24,7 @@ custom_components/<domain>/
 ├── coordinators/            # one coordinator per file
 ├── entities/                # base entities
 ├── flows/                   # options_flow.py, one schema builder per file
+├── issues/                  # create and delete an issue, one file per issue
 ├── models/                  # dataclasses and TypedDicts, grouped by concept
 │   ├── config/              #   config_data.py, options_data.py
 │   ├── diagnostics/         #   what diagnostics.py returns
@@ -89,7 +90,9 @@ repo's own `CODE_STYLE.md` predates the rule.
 - **No conversion inside the model**: no `from_api`, `from_json` or `to_dict`.
   A parser in `api/parsers/` turns the payload into the model and is the only
   place that knows the names and the quirks of the upstream.
-- **No I/O, no Home Assistant and no other model's data** in it either.
+- **No I/O, no Home Assistant and no other model's data** in it either. A
+  calculation that crosses models lives in a package named after it
+  (`pricing/`).
 - `@dataclass(frozen=True, slots=True)` for everything the code passes around,
   the coordinator payload included. The runtime data is the same.
 - `TypedDict` only for what really is JSON: `entry.data`, the options, the
@@ -127,13 +130,19 @@ type <Domain>ConfigEntry = ConfigEntry[<Domain>Data]
   `entry.async_create_task(hass, coordinator.async_refresh())` is the accepted
   alternative — blocking setup on a device that is legitimately out of reach
   would keep the entry from ever loading.
-- Pass `always_update=False` when the payload compares cleanly with `__eq__`.
+- Pass `always_update=False` when the payload compares cleanly with `__eq__`. Pass
+  `True` when an entity computes its state from the date as well as from the
+  payload, such as a price that changes with the month.
 - Error mapping inside `_async_update_data`:
   - Authentication errors → `raise ConfigEntryAuthFailed(...)` (starts reauth)
   - Communication errors → return the last known data while the outage is
     shorter than `FAILURE_GRACE_PERIOD` (the blueprint's five minutes;
-    `timedelta(0)` opts out), then `raise UpdateFailed(...)`. With no previous
-    data there is nothing to serve, so the first refresh always raises.
+    `timedelta(0)` opts out), then `raise UpdateFailedUnreachable(...)`, which is
+    logged as information: a device that was turned off is not an error. Any
+    other client failure is a plain `UpdateFailed`. With no previous data there
+    is nothing to serve, so the first refresh always raises. A source on the
+    local network whose outage is itself the news, such as a monitor, opts out
+    of the grace period.
   - Rate limits → `raise UpdateFailed(retry_after=<seconds>)`; during the first
     refresh the delay carries over to the setup retry.
 
@@ -144,9 +153,18 @@ type <Domain>ConfigEntry = ConfigEntry[<Domain>Data]
   translated message like any other (see "Setup failures").
 - Pass `config_entry=entry` to `super().__init__`, always.
 - **Never delete devices or entities based on the first refresh or on an empty
-  payload.** Upstreams return an empty list for a valid session now and then,
-  and the deletion takes the user's names, areas and history with it. Require
-  the item to be missing from several successful polls.
+  payload.** Upstreams return an empty list for a valid session now and then.
+  An item leaves after being absent from every answer for a whole grace period:
+  - On the first refresh there is no previous data, so start from what the
+    registries already hold (the codes come in through the constructor, from
+    `__init__.py`). An item known there and not listed yet is *unconfirmed*: its
+    entities are unavailable, and its return is not announced as new.
+  - Only time covered by answers counts. An outage proves nothing about anyone.
+  - Unconfirmed items are part of the payload: with `always_update=False`,
+    listeners do not run when only something outside of it changes, and the
+    removal would never happen.
+  - A total, a next date or a card that depends on an unconfirmed item is
+    unknown, not a 0 that looks real.
 
 ### Multiple coordinators
 
@@ -176,7 +194,25 @@ cannot report state at all. Three recurring variants, all legitimate:
   not through requests the integration initiates. Connections are slow and
   intermittent, so a blocking first refresh is wrong here — see the
   local-push note under "Coordinator" and document the degradation strategy
-  (last-known state, availability windows).
+  (last-known state, availability windows). When the device has to be connected
+  to, core's `ActiveBluetoothDataUpdateCoordinator` decides when to read, with
+  three additions:
+  - On unload it neither cancels a read in flight nor stops its debouncer, so the
+    entry owns the read (`entry.async_create_background_task`) and shuts the
+    debouncer down.
+  - A battery device doubles its interval on each consecutive failure, up to a
+    limit, and returns to the normal one on success.
+  - A handshake without an answer is not proof of a wrong key: open reauth only
+    after several in a row. When a busy device refuses the same way, call
+    `entry.async_start_reauth(hass)` and raise `UpdateFailed`: with
+    `ConfigEntryAuthFailed` the polling stops and does not come back by itself.
+    Each setup retry builds a new coordinator, so the count lives outside it (a
+    typed `HassKey`), or reauth never opens after a restart. Never sleep in the
+    setup to repeat the attempt: it delays the startup of Home Assistant.
+  - A setup that signs in and then fails is retried every few minutes, with a new
+    sign-in each time, and the account gets locked. Pass `retry_after` when the
+    failed attempt spent a sign-in. After refused credentials nothing signs in
+    again, commands included, until the entry is reloaded.
 - **MQTT / cloud push with a supervisor.** A long-lived listener task
   receives events and pushes them into entities. Run it via
   `entry.async_create_background_task(hass, coro, name)` — never a bare
@@ -220,6 +256,9 @@ device_id). Aborts on duplicate.
 - Reauth and reconfigure end in `async_update_reload_and_abort`, which already
   reloads the entry (see "Options flow" for what must not coexist with it).
 - Every field has a `data_description`.
+- A step with a progress screen (`async_show_progress_done`) calls the next step
+  with the `user_input` of the previous one. The next step must not take it for
+  its own answer, or a failure starts the progress again without end.
 - A public API with no cookies or credentials is validated with the shared
   session (`async_get_clientsession`), which needs no cleanup.
 - A session created only to validate credentials uses
@@ -285,6 +324,12 @@ the integration back to the password. Persist the session tokens:
 - **Renewal has three outcomes: renewed, rejected, transient.** Only an
   explicit rejection by the server discards the refresh token. A timeout, a
   connection error or a 5xx keeps it, or one network drop forces a login.
+- **A renewal that started ends.** A cancelled poll or a reload in the middle of
+  it loses the rotated token for good. Run it in a task of its own, shielded from
+  the caller, and have `async_unload_entry` wait for it before the entry loads
+  again with the stored session. It stores the result only if the entry still
+  holds the tokens it started from: the user may have signed in to another
+  account meanwhile.
 - Replace the stored session only once the new one is complete. A client left
   half logged in must lead to a new sign-in on the next poll, not to a generic
   error that never recovers.
@@ -301,6 +346,9 @@ the integration back to the password. Persist the session tokens:
   are authentication errors, and an unknown code is retryable. A dropped
   connection, a checksum mismatch or a device missing from the account is
   never an authentication error, because `ConfigEntryAuthFailed` stops polling.
+  A code nobody has seen the device answer to bad credentials is not proof: treat
+  it as a communication error while polling, keep it in the message, and raise the
+  authentication error only in a flow, where a person is at the form.
 - Only a real credentials rejection from the identity provider raises
   `<Domain>ApiClientAuthenticationError`. That error becomes
   `ConfigEntryAuthFailed` and opens reauth. Failures while exchanging tokens
@@ -336,7 +384,8 @@ sets the entry up twice on every reauth and reconfigure, and Home Assistant
 logs "has an update listener and should use it for scheduling a reload". It
 cannot coexist with `OptionsFlowWithReload` either, which raises. An
 integration that still has it drops the listener and `async_reload_entry` in
-the change that touches its flows.
+the change that touches its flows. The listener also fires when Home Assistant
+records a discovery on the entry.
 
 ## Automation triggers and conditions
 
@@ -382,15 +431,20 @@ categories are defined in [coding-conventions.md](./coding-conventions.md).
 
 **Entities that appear and disappear.** A platform that adds entities as items
 show up keeps its own set of known keys, and drops a key when its entity is
-removed; otherwise the item never comes back until a reload. It never decides
-from the device registry, which another platform may have just filled.
+removed; otherwise the item never comes back until a reload. It never takes "the
+device exists" for "my entity exists", since another platform may have just
+registered it. The user can also delete the device between two polls: when an
+item reappears, check that its entity is still in the entity registry.
 
 **Name and firmware.** `device_info` is read only when the entity is added.
 Push later changes to the device registry.
 
 **Assumed state** is stored with `extra_restore_state_data`, since the state
 string may be `unavailable` at shutdown, and changes only after the send
-succeeds.
+succeeds. A climate entity extends `RestoreClimate`, whose
+`async_get_last_climate_data` handles units and limits. When several entities
+share one frame, a controller in its own package owns the state, as one frozen
+model, and the lock around each send.
 
 **Partial failures.** When one item of several fails, only that item becomes
 unavailable; `UpdateFailed` is for when all of them fail.
@@ -427,9 +481,13 @@ fix the problem:
 
 Every command an entity or action sends goes through one helper that awaits
 it, turns the client error into a translated `HomeAssistantError`, and requests
-a refresh whether it worked or not. The client's own exceptions are plain `Exception`s, so one that
-escapes shows the user "Unknown error" and logs a traceback. Input the user got
-wrong raises `ServiceValidationError`.
+a refresh whether it worked or not. After a failure the refresh runs in the
+background, so the error does not wait for a device that is not answering. The
+client's own exceptions are plain `Exception`s, so one that escapes shows the
+user "Unknown error" and logs a traceback. Input the user got wrong raises
+`ServiceValidationError`. A cloud that still answers with the previous value
+right after a command is the exception: show the commanded value at once and leave
+the refresh to the next poll or push, or the switch flips back.
 
 ```python
 async def async_run_command(
@@ -439,14 +497,18 @@ async def async_run_command(
     try:
         await command
     except <Domain>ApiClientError as exception:
+        # A command that failed may still have reached the device.
+        coordinator.config_entry.async_create_background_task(
+            coordinator.hass,
+            coordinator.async_request_refresh(),
+            name="<domain> refresh after a failed command",
+        )
         raise HomeAssistantError(
             translation_domain=DOMAIN,
             translation_key="command_failed",
             translation_placeholders={"error": str(exception)},
         ) from exception
-    finally:
-        # A command that failed may still have reached the device.
-        await coordinator.async_request_refresh()
+    await coordinator.async_request_refresh()
 ```
 
 ## Devices with parts
@@ -472,9 +534,17 @@ For history the upstream publishes late (energy, gas, water), import with
 
 - `StatisticMetaData` sets `mean_type` and `unit_class`, and the manifest
   declares `recorder` in `dependencies`.
-- Import a trailing window again on each run, so a revised period is corrected
-  and a period published while Home Assistant was off is not lost.
-- A period with no reading is skipped, never imported as 0.
+- **Compare every period the upstream lists with the stored rows, and write what
+  differs.** That corrects revised periods and recovers one published while Home
+  Assistant was off.
+- `sum` is cumulative: a revised period means rewriting every later row too.
+- A period with no reading is skipped, never imported as 0, and keeps the value
+  already stored.
+- Compare the value of the period, not its `sum`: people correct sums by hand
+  with "Adjust sum", and an import must not undo that.
+- Fetching older periods is optional work: import what is already in hand first,
+  and ask for closed periods once a day, not on every poll.
+- Test by reading the rows back from the recorder.
 
 ## Exception hierarchy
 
@@ -497,6 +567,8 @@ exceptions at the boundary — nothing above catches raw upstream exceptions.
   or nothing in it is usable.
 - **A failure never looks like an empty result.** A wrapper that swallows an
   error returns `None` or raises, never `[]`.
+- An enum has no member valued `unknown` or `unavailable`, which are reserved
+  states: a value the upstream adds later is `None`.
 - **A missing value is `None`, never 0, `False` or a default enum member.** A 0
   on a `TOTAL_INCREASING` sensor adds the whole counter to the statistics when
   the real reading returns, and a missing "closed" flag reads as an open door.
@@ -543,8 +615,18 @@ Sensitive keys go into `TO_REDACT: frozenset[str]`.
   - `integration_type` is explicit: `device` when an entry is one device, `hub`
     when it is a gateway to several, `service` for an account or a service.
     Left out, it means `hub`.
+  - `categories` (one to three, the main one first) and `connectivity` (`cloud`,
+    `network`, `bluetooth`, `infrared`, ...) are how people find the integration
+    in the Marketplace. Pick the values from
+    `core/integrations/categories/index.md` and
+    `core/integrations/connectivity/index.md`, or copy those of a similar core
+    integration. A category says what the product is for, not which entities it
+    creates.
   - `loggers` lists the root logger of the SDK. Without it, "Enable debug
-    logging" in the UI leaves the SDK out of the log the user sends.
+    logging" in the UI leaves the SDK out of the log the user sends. The
+    exception is an SDK that writes passwords, tokens or whole login answers at
+    debug level: leave `loggers` out until the SDK is fixed, and say so in
+    `CODE_STYLE.md`.
   - `single_config_entry: true` instead of a fixed `unique_id`, when only one
     entry makes sense.
 - `hacs.json` at repo root pins minimum HA version, and carries `country`

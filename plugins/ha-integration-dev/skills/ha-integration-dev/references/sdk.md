@@ -59,7 +59,8 @@ the integration is only for when there is no companion SDK.
 - Nothing raw escapes: wrap `OSError`, DNS failures, timeouts, the errors of
   the transport library **and** parse errors, such as an HTML page with
   status 200.
-- Every network call has a timeout.
+- Every network call has a timeout. Check that a third-party library applies the
+  client's timeout to every request, streams included; wrap the ones it skips.
 - `connect()` closes what it opened when a later step fails or is cancelled.
   After it raises, a new `connect()` starts from scratch.
 - Accept an `aiohttp.ClientSession` in the public client, and close only the
@@ -93,6 +94,18 @@ groups and lock files, which never reach the consumer.
 Note the asymmetry with the **integration side**: the integration's
 `manifest.json` pins the SDK **exactly** (`"<sdk-package>==<version>"`), so
 what runs inside HA only ever changes through an explicit bump PR.
+
+The exception is a third-party library that a core integration also uses:
+hassfest refuses an exact pin of it, because Home Assistant could then move to a
+version the integration forbids. The manifest has a floor
+(`samsungtvws>=3.0.7`), the `dev` group has that same version with `==`, and
+Dependabot leaves the library out, since it moves with Home Assistant.
+
+Read that version from the manifests of the installed `homeassistant` package,
+since a checkout of core may already be on the next release. When core's `dev`
+branch has a new **major** version of a library the integration subclasses, run
+the suite against it at once: the floor lets it in the day that release ships,
+and the installations update by themselves.
 
 ## Manifest × dev-pin parity
 

@@ -20,11 +20,16 @@ audit_integration = importlib.util.module_from_spec(specification)
 specification.loader.exec_module(audit_integration)
 
 PACKAGE = "custom_components/example"
+MANIFEST = {
+    "domain": "example",
+    "categories": ["climate"],
+    "connectivity": ["network"],
+    "integration_type": "device",
+    "loggers": ["sdk"],
+}
 OLD_HARNESS = "pytest-homeassistant-custom-component==0.13.365"
 CLEAN = {
-    f"{PACKAGE}/manifest.json": json.dumps(
-        {"domain": "example", "integration_type": "device", "loggers": ["sdk"], "requirements": ["sdk==1.0.0"]}
-    ),
+    f"{PACKAGE}/manifest.json": json.dumps(MANIFEST | {"requirements": ["sdk==1.0.0"]}),
     f"{PACKAGE}/translations/en.json": json.dumps(
         {
             "config": {"step": {"user": {"data": {"host": "Host"}, "data_description": {"host": "Its address"}}}},
@@ -67,16 +72,20 @@ class AuditTest(unittest.TestCase):
     def test_platform_without_parallel_updates(self) -> None:
         self.assert_only({f"{PACKAGE}/switch/__init__.py": "x = 1\n"}, "switch/__init__.py: no PARALLEL_UPDATES")
 
-    def test_manifest_without_loggers(self) -> None:
-        manifest = json.dumps({"integration_type": "device", "requirements": ["sdk==1.0.0"]})
-        self.assert_only({f"{PACKAGE}/manifest.json": manifest}, "no loggers")
+    def manifest_without(self, key: str, **changes: object) -> dict[str, str]:
+        manifest = MANIFEST | {"requirements": ["sdk==1.0.0"]} | changes
+        return {f"{PACKAGE}/manifest.json": json.dumps({name: manifest[name] for name in manifest if name != key})}
 
-    def test_manifest_without_integration_type(self) -> None:
-        self.assert_only({f"{PACKAGE}/manifest.json": "{}"}, "no integration_type")
+    def test_manifest_without_a_key(self) -> None:
+        for key in ("categories", "connectivity", "integration_type", "loggers"):
+            with self.subTest(key):
+                self.assert_only(self.manifest_without(key), f"no {key}")
 
     def test_requirement_without_an_exact_pin(self) -> None:
-        manifest = json.dumps({"integration_type": "hub", "loggers": ["sdk"], "requirements": ["sdk>=1"]})
-        self.assert_only({f"{PACKAGE}/manifest.json": manifest}, "without an exact pin")
+        self.assert_only(self.manifest_without("", requirements=["sdk>=1"]), "without an exact pin")
+        tested = CLEAN["pyproject.toml"].replace("dev = [", 'dev = ["sdk==1", ')
+        files = self.manifest_without("", requirements=["sdk>=1"]) | {"pyproject.toml": tested}
+        self.assertEqual(self.audit(files=files), [])
 
     def test_coordinator_without_config_entry(self) -> None:
         source = (
@@ -84,6 +93,13 @@ class AuditTest(unittest.TestCase):
             'KEY = "update_failed"\n'
         )
         self.assert_only({f"{PACKAGE}/coordinators/status_coordinator.py": source}, "coordinator without config_entry")
+
+    def test_a_bluetooth_coordinator_takes_other_arguments(self) -> None:
+        source = (
+            "class C(ActiveBluetoothDataUpdateCoordinator[Reading]):\n    def __init__(self, hass):\n"
+            '        super().__init__(hass, LOGGER, address=ADDRESS)\nKEY = "update_failed"\n'
+        )
+        self.assertEqual(self.audit(files={f"{PACKAGE}/coordinators/status_coordinator.py": source}), [])
 
     def test_snippets_with_one_deviation(self) -> None:
         for source, expected in {

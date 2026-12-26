@@ -125,13 +125,16 @@ class <Domain>ModeSensor(<Domain>Entity, SensorEntity):
     @property
     def native_value(self) -> str | None:
         """Return the mode the device last reported."""
-        status: <Domain>Status | None = self.coordinator.data
-        return None if status is None else status.mode
+        return self.coordinator.data.mode
 ```
 
+- **A state value is the same in every language.** Automations compare it. An enum
+  returns its key and the translation files hold the label; a text built in the
+  code is never translated.
 - **Always constants**: `translation_key`, `icon`, `device_class`, `state_class`, units,
   `options`, `entity_category`, `supported_features`, minimum, maximum and step.
-  They become a property only when they depend on the instance, such as the
+  A list goes in a module constant, since ruff rejects a literal one in a class
+  (`RUF012`). They become a property only when they depend on the instance, such as the
   device class of a meter that may be gas or water.
 - **Always properties**: `unique_id`, `device_info`, `available`, the state and
   `extra_state_attributes`.
