@@ -285,7 +285,11 @@ def audit(repository: Path) -> list[Finding]:
         location = str(path.relative_to(repository))
         findings.append((f"{location}:{line}" if line else location, message))
 
-    for message in manifest_findings(json.loads(manifests[0].read_text(encoding="utf-8"))):
+    manifest = json.loads(manifests[0].read_text(encoding="utf-8"))
+    for key in ("categories", "connectivity"):
+        if key not in manifest and any(platform_modules(package)):
+            add(manifests[0], f"no {key}, which is how people find the integration")
+    for message in manifest_findings(manifest):
         add(manifests[0], message)
     for path in platform_modules(package):
         if "PARALLEL_UPDATES" not in sources[path]:

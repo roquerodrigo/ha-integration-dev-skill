@@ -117,8 +117,10 @@ as the class prefix. Replace globally:
 {
   "domain": "<new_domain>",
   "name": "<New Name>",
+  "categories": ["<category>"],
   "codeowners": ["@<your-github-handle>"],
   "config_flow": true,
+  "connectivity": ["<cloud|network|bluetooth|...>"],
   "documentation": "https://github.com/<your-github-org>/ha-<new-name>",
   "integration_type": "<device|hub|service>",
   "iot_class": "<local_polling|cloud_polling|cloud_push|local_push>",
