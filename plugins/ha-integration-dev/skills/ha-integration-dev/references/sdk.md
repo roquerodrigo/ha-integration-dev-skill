@@ -101,6 +101,12 @@ version the integration forbids. The manifest has a floor
 (`samsungtvws>=3.0.7`), the `dev` group has that same version with `==`, and
 Dependabot leaves the library out, since it moves with Home Assistant.
 
+Read that version from the manifests of the installed `homeassistant` package,
+since a checkout of core may already be on the next release. When core's `dev`
+branch has a new **major** version of a library the integration subclasses, run
+the suite against it at once: the floor lets it in the day that release ships,
+and the installations update by themselves.
+
 ## Manifest × dev-pin parity
 
 The integration tests run against the SDK version in its `pyproject.toml`
