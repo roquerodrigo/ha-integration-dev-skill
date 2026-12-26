@@ -570,6 +570,13 @@ Sensitive keys go into `TO_REDACT: frozenset[str]`.
   - `integration_type` is explicit: `device` when an entry is one device, `hub`
     when it is a gateway to several, `service` for an account or a service.
     Left out, it means `hub`.
+  - `categories` (one to three, the main one first) and `connectivity` (`cloud`,
+    `network`, `bluetooth`, `infrared`, ...) are how people find the integration
+    in the Marketplace. Pick the values from
+    `core/integrations/categories/index.md` and
+    `core/integrations/connectivity/index.md`, or copy those of a similar core
+    integration. A category says what the product is for, not which entities it
+    creates.
   - `loggers` lists the root logger of the SDK. Without it, "Enable debug
     logging" in the UI leaves the SDK out of the log the user sends.
   - `single_config_entry: true` instead of a fixed `unique_id`, when only one
