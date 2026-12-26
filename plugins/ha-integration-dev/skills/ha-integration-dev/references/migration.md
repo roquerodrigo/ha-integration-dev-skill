@@ -11,6 +11,7 @@ same for whoever already uses it, apart from the defects that get fixed.
 - State values (an empty text that becomes `None` turns the state into
   `unknown`), attribute names, translation keys of entities, and the names
   and fields of actions.
+- Names shown to the user. Some also name external statistics.
 - The type name of an embedded card, and the URLs of the card and its images.
 
 When one of them has to change, it gets a tested migration
