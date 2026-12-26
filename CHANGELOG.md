@@ -1,5 +1,35 @@
 # Changelog
 
+## [1.13.0](https://github.com/roquerodrigo/ha-integration-dev-skill/compare/v1.12.0...v1.13.0) (2026-12-26)
+
+This release expands the integration guidance, notably for Bluetooth devices, streaming, authentication and data handling, and improves the accuracy of the audit.
+
+### New features
+
+- The audit now reports manifests missing `categories` or `connectivity`, which help users find an integration, and the skill explains how to choose them. ([#57](https://github.com/roquerodrigo/ha-integration-dev-skill/pull/57))
+- New guidance covers battery devices read over Bluetooth, including retry intervals, unloading and when to ask for reauthentication. ([#57](https://github.com/roquerodrigo/ha-integration-dev-skill/pull/57))
+- New guidance covers local streaming servers, child processes and video sources that stop, so that unloading and reconnection behave correctly. ([#57](https://github.com/roquerodrigo/ha-integration-dev-skill/pull/57))
+
+### Improvements
+
+- Items missing from upstream responses are now removed only after a full grace period, preserving users' names, areas and history during temporary omissions. ([#57](https://github.com/roquerodrigo/ha-integration-dev-skill/pull/57))
+- Error handling guidance now distinguishes unreachable devices, other failures and rejected credentials, avoiding unwarranted reauthentication and account lockouts. ([#57](https://github.com/roquerodrigo/ha-integration-dev-skill/pull/57))
+- Session guidance now protects token renewal from cancellation and reloads, and prevents configuration flows with a progress step from looping. ([#57](https://github.com/roquerodrigo/ha-integration-dev-skill/pull/57))
+- Command guidance now covers failed commands, delayed cloud updates, cancelled queued commands and assumed state shared by several entities. ([#57](https://github.com/roquerodrigo/ha-integration-dev-skill/pull/57))
+- Guidance on push updates, shutdown and event entities now helps avoid postponed polling, lost events and repeated automation triggers. ([#57](https://github.com/roquerodrigo/ha-integration-dev-skill/pull/57))
+- Entity guidance now covers devices deleted by users, inactive items that return and state values that stay identical across languages. ([#57](https://github.com/roquerodrigo/ha-integration-dev-skill/pull/57))
+- Long-term statistics guidance now handles revised and older periods without undoing sums that users adjusted by hand. ([#57](https://github.com/roquerodrigo/ha-integration-dev-skill/pull/57))
+- Migration guidance now also preserves displayed names, the `attribution` attribute and the sequence of state changes that automations depend on. ([#57](https://github.com/roquerodrigo/ha-integration-dev-skill/pull/57))
+- Testing guidance now favors fakes at the library boundary and warns about situations where tests hang or pass incorrectly. ([#57](https://github.com/roquerodrigo/ha-integration-dev-skill/pull/57))
+- The skill now places entity icons in the entity class, reserving `icons.json` for actions, triggers and conditions. ([#57](https://github.com/roquerodrigo/ha-integration-dev-skill/pull/57))
+- A manifest may omit `loggers` without an audit finding when `CODE_STYLE.md` explains it, for libraries that log secrets. ([#57](https://github.com/roquerodrigo/ha-integration-dev-skill/pull/57))
+
+### Bug fixes
+
+- Libraries also used by Home Assistant core can now declare a tested `>=` minimum version without the audit requiring an exact pin. ([#57](https://github.com/roquerodrigo/ha-integration-dev-skill/pull/57))
+- The audit no longer reports Bluetooth coordinators as missing `config_entry`. ([#57](https://github.com/roquerodrigo/ha-integration-dev-skill/pull/57))
+- The skill no longer asks for unnecessary missing-data checks in entities created after a successful first refresh. ([#57](https://github.com/roquerodrigo/ha-integration-dev-skill/pull/57))
+
 ## [1.12.0](https://github.com/roquerodrigo/ha-integration-dev-skill/compare/v1.11.1...v1.12.0) (2026-12-25)
 
 The skill gains an integration audit script, lifecycle and migration guidance, and revised conventions for code structure and Home Assistant versions.
