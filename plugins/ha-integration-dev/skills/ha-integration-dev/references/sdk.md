@@ -107,6 +107,15 @@ branch has a new **major** version of a library the integration subclasses, run
 the suite against it at once: the floor lets it in the day that release ships,
 and the installations update by themselves.
 
+**Support both major versions until the minimum Home Assistant has the new one.**
+Nobody updates Home Assistant and the integration in a fixed order. Write the code
+for the new version and keep what the old one lacks in one package that is deleted
+later (`<concept>_compatibility/`), chosen by what the library has, never by
+comparing version numbers. A library that has the new module but lacks an expected
+name raises, instead of falling back to the old side. A CI job runs the suite with
+the new version (`uv run --with '<library>==<version>' pytest`) and first asserts
+that it is the one installed.
+
 ## Manifest × dev-pin parity
 
 The integration tests run against the SDK version in its `pyproject.toml`
