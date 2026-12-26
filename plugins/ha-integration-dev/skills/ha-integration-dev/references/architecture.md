@@ -24,6 +24,7 @@ custom_components/<domain>/
 ├── coordinators/            # one coordinator per file
 ├── entities/                # base entities
 ├── flows/                   # options_flow.py, one schema builder per file
+├── issues/                  # create and delete an issue, one file per issue
 ├── models/                  # dataclasses and TypedDicts, grouped by concept
 │   ├── config/              #   config_data.py, options_data.py
 │   ├── diagnostics/         #   what diagnostics.py returns
@@ -202,7 +203,9 @@ cannot report state at all. Three recurring variants, all legitimate:
   - A battery device doubles its interval on each consecutive failure, up to a
     limit, and returns to the normal one on success.
   - A handshake without an answer is not proof of a wrong key: open reauth only
-    after several in a row.
+    after several in a row. Each setup retry builds a new coordinator, whose
+    count starts at zero, so the setup repeats the handshake itself or keeps the
+    count outside the coordinator; otherwise reauth never opens after a restart.
 - **MQTT / cloud push with a supervisor.** A long-lived listener task
   receives events and pushes them into entities. Run it via
   `entry.async_create_background_task(hass, coro, name)` — never a bare
@@ -462,9 +465,11 @@ fix the problem:
 
 Every command an entity or action sends goes through one helper that awaits
 it, turns the client error into a translated `HomeAssistantError`, and requests
-a refresh whether it worked or not. The client's own exceptions are plain `Exception`s, so one that
-escapes shows the user "Unknown error" and logs a traceback. Input the user got
-wrong raises `ServiceValidationError`.
+a refresh whether it worked or not. After a failure the refresh runs in the
+background, so the error does not wait for a device that is not answering. The
+client's own exceptions are plain `Exception`s, so one that escapes shows the
+user "Unknown error" and logs a traceback. Input the user got wrong raises
+`ServiceValidationError`.
 
 ```python
 async def async_run_command(
@@ -474,14 +479,18 @@ async def async_run_command(
     try:
         await command
     except <Domain>ApiClientError as exception:
+        # A command that failed may still have reached the device.
+        coordinator.config_entry.async_create_background_task(
+            coordinator.hass,
+            coordinator.async_request_refresh(),
+            name="<domain> refresh after a failed command",
+        )
         raise HomeAssistantError(
             translation_domain=DOMAIN,
             translation_key="command_failed",
             translation_placeholders={"error": str(exception)},
         ) from exception
-    finally:
-        # A command that failed may still have reached the device.
-        await coordinator.async_request_refresh()
+    await coordinator.async_request_refresh()
 ```
 
 ## Devices with parts
