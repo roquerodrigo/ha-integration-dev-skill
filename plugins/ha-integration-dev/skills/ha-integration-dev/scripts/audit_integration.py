@@ -43,6 +43,7 @@ TRANSLATED_EXCEPTIONS = frozenset(
         "HomeAssistantError",
         "ServiceValidationError",
         "UpdateFailed",
+        "UpdateFailedUnreachable",
     }
 )
 UNLOADED_HOOKS = frozenset({"async_remove_config_entry_device", "async_remove_entry"})
