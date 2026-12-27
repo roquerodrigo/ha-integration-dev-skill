@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.14.0](https://github.com/roquerodrigo/ha-integration-dev-skill/compare/v1.13.0...v1.14.0) (2026-12-27)
+
+### New features
+
+- The SDK reference now explains how an integration can support two major versions of a library while Home Assistant moves to the newer one. ([#59](https://github.com/roquerodrigo/ha-integration-dev-skill/pull/59))
+
 ## [1.13.0](https://github.com/roquerodrigo/ha-integration-dev-skill/compare/v1.12.0...v1.13.0) (2026-12-26)
 
 This release expands the integration guidance, notably for Bluetooth devices, streaming, authentication and data handling, and improves the accuracy of the audit.
